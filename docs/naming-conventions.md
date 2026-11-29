@@ -1,6 +1,6 @@
 # handout-manager — Naming Conventions Cheatsheet
 
-**v1.3 · in Verwendung**
+**v1.4 · in Verwendung**
 
 Analog zum A11yForge-Cheatsheet. Generische Konventionen übernommen, Domänen-Glossar neu auf dieses Projekt gemünzt.
 
@@ -618,7 +618,11 @@ POST   /api/resources/{resourceId}/permissions
 - **Aufgeräumt wird vor dem Test, mit `TRUNCATE <wurzeltabelle> CASCADE`.** `@Transactional` am
   Test hilft bei `RANDOM_PORT` nicht: Der Server läuft in einem eigenen Thread mit eigener
   Verbindung, außerhalb der Transaktion des Tests. Vor und nicht nach dem Test, damit ein
-  gescheiterter Test seine Zeilen zum Nachsehen stehen lässt.
+  gescheiterter Test seine Zeilen zum Nachsehen stehen lässt. **Jede Wurzeltabelle muss in der
+  Liste stehen:** `CASCADE` folgt nur Fremdschlüsseln, die *auf* eine genannte Tabelle zeigen.
+  Eine Tabelle ohne Fremdschlüssel dorthin (`project` gegenüber `user_account`) bleibt sonst
+  stehen, und ihre Zeilen tauchen im nächsten Test wieder auf. Heute:
+  `TRUNCATE user_account, project CASCADE`.
 - **`RANDOM_PORT` statt `MockMvc`, wenn die Servlet-Ebene Teil der Aussage ist.** Filter-
   Registrierung, Reihenfolge der Kette, Cookie-Verhalten eines echten Containers — das sieht
   `MockMvc` nicht. Sonst ist `MockMvc` schneller und genügt.
@@ -626,6 +630,15 @@ POST   /api/resources/{resourceId}/permissions
   Klasse deserialisiert, mit der der Server serialisiert, merkt ein umbenanntes JSON-Feld nicht —
   beide Seiten wären sich einig. Request-Bodies als `Map`, Antworten als Text oder als kleiner
   Record, der nur die gebrauchte Form beschreibt.
+- **Fehlerantworten ohne `instance` vergleichen.** Spring trägt in jedes `ProblemDetail` den
+  aufgerufenen Pfad ein. Wer zwei Antworten auf verschiedene URLs als gleich belegen will,
+  vergleicht ein Record aus `status`, `title` und `detail`.
+- **Vor einer Lösch- oder Kaskadenprüfung erst die Zeilen zählen.** Ohne diese Vorbedingung ist
+  „danach 0“ auch grün, wenn die Zeilen nie da waren — der Test behauptete „gelöscht“, wo „war
+  nie da“ gilt.
+- **Nach einer abgelehnten Änderung den gespeicherten Zustand prüfen**, nicht nur den Status. Ein
+  403, nach dem trotzdem gespeichert wurde, wäre der schlimmste Fall, und der Status allein zeigt
+  ihn nicht.
 - **Für Asynchrones `verify(mock, timeout(…))`.** Ein gewöhnliches `verify` scheitert, weil der
   Aufruf noch nicht passiert ist, wenn die Antwort da ist. Das Warten *ist* der Nachweis, dass
   die Arbeit auf einem anderen Thread gelandet ist.
@@ -789,4 +802,4 @@ Zugehörigkeit: Layout, Navigation, `App.vue`, geteilte Formularbausteine.
 
 ---
 
-*handout-manager · Naming Conventions · v1.3*
+*handout-manager · Naming Conventions · v1.4*
