@@ -1,6 +1,12 @@
 # handout-manager — Projektplanung
 
-**Stand: MVP-Schritt 2 (Projekte) vollständig, inklusive Spielsystem und Beschreibung (`feature/project-details`). MVP-Schritt 1 (Auth) vollständig — inklusive Benutzerverwaltung und Passwort-Reset, Backend und Frontend durchgestochen. CI läuft. Lernprojekt (Fullstack).**
+**Stand: MVP-Schritt 2 (Projekte) vollständig, inklusive Spielsystem und Beschreibung (`feature/project-details`) und Integrationstests (`chore/project-integration-tests`). MVP-Schritt 1 (Auth) vollständig — inklusive Benutzerverwaltung und Passwort-Reset, Backend und Frontend durchgestochen. CI läuft. Lernprojekt (Fullstack).**
+
+**Integrationstests für Projekte:** Vier Klassen gegen eine echte Datenbank mit zwei echten
+Benutzern: die ganze Projekt-Strecke, der Zugriff (fremd und unbekannt identisch, ein Spieler
+liest, ändert aber nicht), die Kaskade beim Projektlöschen und beim Kontolöschen. Damit ist die
+Lücke, die V9 geschlossen hat, maschinell abgesichert. Nebenbei gefunden: Der `TRUNCATE` vor
+jedem Test hat `project` nie geleert. Details in Abschnitt 8, „Integrationstests für Projekte“.
 
 **Projektdetails:** Ein Projekt hat jetzt optional ein Spielsystem (freier Text, bis 255 Zeichen)
 und eine Beschreibung (bis 2000 Zeichen, mehrzeilig). Beide werden beim Anlegen gesetzt und über
@@ -18,8 +24,8 @@ vorerst unverändert. Details in Abschnitt 8, „Projekte im Frontend“.
 Projekte auflisten, einzelnes Projekt abrufen, umbenennen, löschen. Zugriff über die eigene
 `Membership`: fremd oder unbekannt ergibt 404, Mitglied ohne Spielleiter-Rolle 403. Das
 Kontolöschen löscht vorher die Projekte, in denen der Benutzer Spielleiter ist. Flyway V9 ergänzt
-`ON DELETE CASCADE` an fünf Fremdschlüsseln. 38 neue Unit- und Web-Layer-Tests. Integrationstests
-folgen in einem eigenen Branch. Details in Abschnitt 8, „Projekte“.
+`ON DELETE CASCADE` an fünf Fremdschlüsseln. 38 neue Unit- und Web-Layer-Tests; die Integrationstests kamen in einem eigenen
+Branch danach. Details in Abschnitt 8, „Projekte“.
 
 Umgesetzt: Spring-Boot-Projekt, PostgreSQL via docker-compose, Flyway V1–V10, alle Entities und
 Repositories, JPA-Auditing. Auth-Strecke vollständig: Registrierung, Login, Refresh mit
@@ -27,7 +33,7 @@ Rotation, Logout, JWT-Filter, einheitliches Fehlerformat (`ProblemDetail`), prof
 Cookie- und CORS-Konfiguration. Benutzerverwaltung: Profil lesen, Benutzername und Passwort
 ändern, Konto löschen — jeweils mit Passwortbestätigung. Passwort-Reset per E-Mail über
 Mailtrap, mit einmalig verwendbarem Token; der Versand läuft nach dem Commit in einem eigenen
-Thread-Pool. Im Backend 80 Tests auf Unit-, Web- und Kontext-Ebene, dazu 8 Integrationstests
+Thread-Pool. Im Backend 80 Tests auf Unit-, Web- und Kontext-Ebene, dazu 15 Integrationstests
 gegen eine echte PostgreSQL-Instanz über Testcontainers.
 Frontend: Vue 3 + TypeScript + Tailwind, Pinia-Stores für Auth, User und Projekte, Login- und
 Registrierungsformular, Einstellungsseite mit drei Abschnitten, „Passwort vergessen" und
@@ -38,8 +44,7 @@ Einstellungen, 44 Vitest-Tests auf Unit- und Komponenten-Ebene.
 Im Browser nachgewiesen: CORS, HttpOnly-Cookie, SameSite, Rotation ohne Diebstahlwarnung,
 Passwortwechsel mit anschließend gültigem Refresh, vollständige Reset-Strecke über Mailtrap.
 GitHub Actions baut und testet Backend und Frontend bei jedem Pull Request.
-Als Nächstes: der Branch für die Integrationstests, dann MVP-Schritt 3 (inklusive Anpinnen und
-Startseite).
+Als Nächstes: MVP-Schritt 3 (Spieler einladen, inklusive Anpinnen und Startseite).
 
 Diese Datei bündelt den gesamten Planungsstand als Kontext für spätere Arbeitssitzungen. Ergänzend: `naming-conventions.md` (Namenskonventionen).
 
@@ -925,12 +930,14 @@ Namenskonvention dafür stand schon im Cheatsheet, nur das Plugin fehlte.
 - **Die Klasse ist `public`**, anders als die übrigen Testklassen: Die Integrationstests liegen
   bei dem, was sie prüfen (`auth`, `user`), und eine package-private Basisklasse im Basispaket
   wäre von dort nicht sichtbar.
-- **Aufgeräumt wird mit `TRUNCATE user_account CASCADE` vor jedem Test.** `@Transactional` am
+- **Aufgeräumt wird mit `TRUNCATE … CASCADE` vor jedem Test.** `@Transactional` am
   Test wirkt hier *nicht*: Bei `RANDOM_PORT` läuft der Server in einem eigenen Thread mit eigener
   Verbindung, die Transaktion des Tests umfasst ihn nicht. Vor dem Test statt danach, damit ein
-  gescheiterter Test seine Zeilen zum Nachsehen stehen lässt. `CASCADE` ab `user_account`
-  erwischt jede Tabelle mit Fremdschlüssel dorthin und bleibt damit richtig, wenn `project` und
-  `resource` dazukommen.
+  gescheiterter Test seine Zeilen zum Nachsehen stehen lässt. `CASCADE` erwischt jede Tabelle
+  mit Fremdschlüssel *auf* eine genannte Tabelle — aber nur in diese Richtung. *Korrigiert in
+  `chore/project-integration-tests`:* Hier stand, `TRUNCATE user_account CASCADE` bleibe richtig,
+  wenn `project` dazukommt. Falsch: `project` hat keinen Fremdschlüssel auf `user_account`, muss
+  also selbst in der Liste stehen. Heute: `TRUNCATE user_account, project CASCADE`.
 - **Das Refresh-Cookie wird von Hand weitergegeben**, und dabei muss alles hinter dem ersten
   Semikolon weg: Das sind `Set-Cookie`-Attribute (`Path`, `HttpOnly`, `SameSite`), und ein
   `Cookie`-Header darf nur das Namens-Wert-Paar tragen. Sonst schickt der Test `Path=/api/auth`
@@ -1516,6 +1523,68 @@ beide Felder mit.
   der vier Argumente prüfen die angepassten Tests für Store und `CreateProjectForm`; dass
   `FormTextArea` `v-model` durchreicht, belegt der Formulartest nebenbei.
 
+### Integrationstests für Projekte (`chore/project-integration-tests`)
+
+Vier Klassen, sieben neue Tests. Was Unit- und Controller-Tests mit Mocks nicht zeigen können:
+echte Fremdschlüssel, echte Kaskaden, zwei echte Benutzer.
+
+**Was die vier Klassen belegen:**
+
+- **`ProjectFlowIT`** — die ganze Strecke eines Spielleiters: anlegen (201, alle Felder), in der
+  Übersicht finden, umbenennen, Spielsystem und Beschreibung ändern, frisch abrufen, löschen
+  (204), danach 404 und leere Übersicht. Die Beschreibung trägt einen Absatz (`\n\n`), damit
+  belegt ist, dass `TEXT` die Umbrüche hält. Ein zweiter Test legt mit reinem Leerraum an und
+  liest per SQL nach: In der Datenbank steht `null`, nicht `"   "`.
+- **`ProjectAccessIT`** — fremd und unbekannt geben 404 mit gleichem Body. Ein Fremder bekommt
+  auch beim Umbenennen 404, nicht 403: erst Mitglied, dann Rolle, jetzt im echten Stack belegt.
+  Ein Spieler sieht das Projekt mit Rolle `PLAYER` und kann es abrufen, bekommt beim Umbenennen
+  und Löschen 403 — und danach steht der alte Name nachweislich in der Datenbank.
+- **`ProjectDeletionIT`** — Projekt löschen räumt beide Memberships ab, die Benutzer bleiben.
+  Die Kaskade läuft vom Projekt zur Membership, nie weiter.
+- **`AccountDeletionIT`**, um zwei Tests erweitert — Spielleiter löscht sein Konto: Projekt und
+  alle Memberships weg, der Spieler bleibt. Spieler löscht sein Konto: nur seine Membership
+  verschwindet, das Projekt funktioniert für den Spielleiter weiter. Das ist der Fall, der vor V9
+  mit einer 500 scheiterte.
+
+**Fund: Der `TRUNCATE` hat `project` nie geleert.** `TRUNCATE user_account CASCADE` erreicht nur
+Tabellen mit Fremdschlüssel *auf* `user_account` — `membership` ja, `project` nicht. Projektzeilen
+überlebten deshalb von Test zu Test. Korrektur: `TRUNCATE user_account, project CASCADE`;
+`resource` und `permission` hängen an diesen beiden und werden mitgenommen. Die falsche Aussage in
+„Integrationstests“ oben ist korrigiert.
+
+**Die Basisklasse wächst, statt dass jede Testklasse dasselbe schreibt.** `registerAndLogin`,
+`bearer`, `createProject`, `userIdOf`, die Konstante `TEST_PASSWORD` und das Record
+`ProjectResponse` stehen jetzt in `AbstractIntegrationTest`. Hilfsmethoden ändern die
+Testkonfiguration nicht und kosten damit keinen zweiten Kontext. `ProblemResponse` bleibt in
+`ProjectAccessIT`, weil nur dieser Test ihn braucht. `AuthFlowIT` und der erste Test in
+`AccountDeletionIT` registrieren sich weiter selbst — bewusst nicht umgebaut.
+
+**„Gleicher Body“ heißt: ohne `instance`.** Spring trägt in jede `ProblemDetail`-Antwort den
+aufgerufenen Pfad ein. Der unterscheidet sich zwangsläufig (`/api/projects/5` gegen
+`/api/projects/1005`), verrät aber nichts — er wiederholt nur, was der Client geschickt hat.
+Verglichen wird ein Record aus `status`, `title` und `detail`.
+
+**Spieler-Memberships per SQL.** Einladen gibt es erst in Schritt 3. Der Test schreibt die Zeile
+direkt: Thema sind Zugriff und Kaskade, nicht der Weg, auf dem die Zeile entsteht. Sobald es den
+Endpunkt gibt, kann er das ersetzen.
+
+**Vorbedingung vor jeder Löschprüfung.** Jeder Kaskadentest zählt erst die Zeilen, die
+verschwinden sollen. Ohne das wäre „danach 0“ auch grün, wenn sie nie angelegt worden wären.
+
+**Nach einem 403 den gespeicherten Zustand prüfen.** Der Status allein zeigt nicht, ob trotzdem
+gespeichert wurde — und ein 403 mit Nebenwirkung wäre der schlimmste Fall. Deshalb liest
+`ProjectAccessIT` den Namen danach per SQL nach.
+
+**`PATCH` und `DELETE` über `exchange`** mit der HTTP-Methode als Argument, damit jeder Aufruf
+ein `ResponseEntity` mit Status liefert.
+
+**PowerShell:** eine einzelne Klasse mit `./mvnw verify "-Dit.test=ProjectAccessIT"` — die
+Anführungszeichen wie in „CI“ beschrieben.
+
+**Bewusst nicht in dieser Branch:** die Kaskade auf `resource` und `permission`. Es gibt noch
+keinen Endpunkt, und die Spalten für SQL-Inserts müssten geraten werden. Kommt mit dem
+Resource-Feature (siehe „Vertagte Tests“).
+
 ---
 
 ## 9. Offene Punkte / nächste Schritte
@@ -1561,33 +1630,18 @@ Branch die Änderung nicht.
 ### Nächste Branches
 
 *Erledigt: `refactor/async-mail`, `refactor/form-fields`, `chore/integration-tests`,
-`chore/validation-tests`, `feature/project-backend`, `feature/project-frontend` und
-`feature/project-details` — Entscheidungen und Nachweise in Abschnitt 8.*
+`chore/validation-tests`, `feature/project-backend`, `feature/project-frontend`,
+`feature/project-details` und `chore/project-integration-tests` — Entscheidungen und Nachweise in
+Abschnitt 8.*
 
 *`feature/project-details` kam bewusst **vor** die Integrationstests, weil die neuen Felder genau
 die Endpunkte ändern, die diese prüfen sollen. Der Preis: Der Nachweis, dass V9 beim Kontolöschen
-wirklich kaskadiert, wartete einen Branch länger.*
+wirklich kaskadiert, wartete einen Branch länger — erbracht in `chore/project-integration-tests`.*
 
-1. **`chore/project-integration-tests`** — Integrationstests für MVP-Schritt 2 (Liste unten).
-   Als Nächstes, nicht weiter verschieben.
-2. **MVP-Schritt 3: Spieler einladen**, dazu Nickname ändern, **Anpinnen** und die Startseite.
+1. **MVP-Schritt 3: Spieler einladen**, dazu Nickname ändern, **Anpinnen** und die Startseite.
    Anpinnen kam von Schritt 2 hierher: Es ist im Kern ein Feature für die Startseite, lohnt erst bei
    vielen Projekten (die kommen durch Einladungen) und ist wie Nickname und Einladen eine Änderung
    an der Membership.
-
-### Integrationstests für MVP-Schritt 2 (geplant)
-
-Was nur eine echte Datenbank und zwei echte Benutzer zeigen können:
-
-- **Ganze Strecke:** anlegen, auflisten, abrufen, umbenennen, Spielsystem und Beschreibung ändern,
-  löschen — die Beschreibung mit Absätzen, damit belegt ist, dass `TEXT` die Zeilenumbrüche hält.
-- **Fremd und unbekannt gleich:** Ein zweiter Benutzer bekommt auf das Projekt des ersten eine
-  404 mit **identischem Body** wie für eine nicht existierende ID.
-- **Projekt löschen kaskadiert:** Die Membership verschwindet mit — mit Vorab-Prüfung, dass die
-  Zeile vorher da war.
-- **`AccountDeletionIT` erweitern:** Ein Spielleiter löscht sein Konto, seine Projekte und deren
-  Memberships verschwinden mit. Dazu ein Benutzer **mit** Membership, damit die Lücke, die V9
-  geschlossen hat, künftig maschinell abgesichert ist.
 
 ### Vertagte Entscheidungen aus MVP-Schritt 2
 
@@ -1631,7 +1685,7 @@ Was nur eine echte Datenbank und zwei echte Benutzer zeigen können:
 
 ### Testabdeckung
 
-192 Tests — 140 Unit-, Web- und Kontext-Tests im Backend, 8 Integrationstests, 44 im Frontend.
+199 Tests — 140 Unit-, Web- und Kontext-Tests im Backend, 15 Integrationstests, 44 im Frontend.
 *(Aus den Branches zusammengezählt; die tatsächlichen Zahlen stehen im Testlauf.)*
 Alle Sicherheitsentscheidungen sind maschinell abgesichert:
 
@@ -1652,8 +1706,11 @@ Alle Sicherheitsentscheidungen sind maschinell abgesichert:
 | `ProjectControllerTest` | 26 | Web-Layer (BE) | 201/200/204 je Endpunkt, Felder auf dem Draht inklusive Spielsystem und Beschreibung, leere Übersicht ist 200, 404 und 403 mit festem Titel, 400 und 401 erreichen den Service nicht |
 | `BackendApplicationTests` | 1 | Kontext (BE) | Der vollständige Kontext startet — also ist jede Bean verdrahtet und die Fail-Fast-Konfiguration vollständig mit Werten versorgt |
 | `AuthFlowIT` | 4 | Integration (BE) | Registrierung gibt keine Tokens, Cookie-Attribute stimmen, Rotation entwertet das alte Token, Logout wirkt, geschützter Endpunkt ohne Token gibt 401 |
-| `AccountDeletionIT` | 1 | Integration (BE) | `ON DELETE CASCADE` räumt `refresh_token` und `password_reset_token` mit — und die Zeilen waren vorher nachweislich da |
+| `AccountDeletionIT` | 3 | Integration (BE) | `ON DELETE CASCADE` räumt `refresh_token` und `password_reset_token` mit — und die Zeilen waren vorher nachweislich da; Spielleiter-Konto nimmt Projekt und alle Memberships mit, der Spieler bleibt; Spieler-Konto nimmt nur die eigene Membership mit, das Projekt funktioniert weiter |
 | `PasswordResetFlowIT` | 3 | Integration (BE) | Ganze Strecke über echte DB, Link nur einmal einlösbar, bestehende Sitzungen danach entwertet, `AFTER_COMMIT` und `@Async` belegt |
+| `ProjectFlowIT` | 2 | Integration (BE) | Ganze Strecke vom Anlegen bis zum Löschen, Absätze überstehen `TEXT`, nach dem Löschen 404 und leere Übersicht, Leerraum landet als `null` in der Datenbank |
+| `ProjectAccessIT` | 2 | Integration (BE) | Fremd und unbekannt geben 404 mit gleichem Body, Fremder bekommt auch beim Ändern 404 statt 403, Spieler liest mit Rolle `PLAYER`, bekommt beim Ändern und Löschen 403 — und der Name ist danach unverändert |
+| `ProjectDeletionIT` | 1 | Integration (BE) | Projekt löschen räumt alle Memberships ab — die vorher nachweislich da waren —, die Benutzer bleiben |
 | `interceptors.spec.ts` | 3 | Unit (FE) | Ein Refresh bei parallelen 401ern, kein Refresh ohne Not, geordneter Abgang bei Fehlschlag |
 | `userStore.spec.ts` | 6 | Unit (FE) | Antworten werden übernommen statt nachgeladen, neuer Token landet im `authStore`, Löschen leert Profil *und* Sitzung |
 | `PasswordField.spec.ts` | 4 | Unit (FE) | Umschalter wechselt den Typ, Modell läuft über zwei Ebenen durch, Längenregel und `autocomplete` hängen an `purpose` — beide Seiten geprüft |
@@ -1688,8 +1745,12 @@ Grün eine Aussage.
 *Geschlossen in `chore/integration-tests`: Datenbankschicht und Kaskade, der Testcontainers-
 Durchstich, der Nachweis für `AFTER_COMMIT` und `@Async`, die `JwtProperties`-Validierung.
 Geschlossen in `chore/validation-tests`: Login- und Registrierungs-Validierung, die
-Einstellungs-Komponenten.*
+Einstellungs-Komponenten. Geschlossen in `chore/project-integration-tests`: die
+Integrationstests für MVP-Schritt 2.*
 
+- **Kaskade auf `resource` und `permission`** beim Projekt- und Kontolöschen, als
+  Integrationstest, sobald es das Resource-Feature gibt. Bis dahin fehlt der Endpunkt, und die
+  Spalten für SQL-Inserts müssten geraten werden.
 - **`ProjectView`** — dass `/projects/abc` „Project not found.“ zeigt, **ohne** `loadProject`
   aufzurufen (der anfängliche `.value`-Fehler bei `isValidProjectId`). Vertagt, weil sich die
   Struktur der Seite mit Mitgliedern und Resources noch ändert.
@@ -1765,4 +1826,4 @@ Einstellungs-Komponenten.*
 
 ---
 
-*handout-manager · Projektplanung · MVP-Schritt 1 (Auth) abgeschlossen · MVP-Schritt 2 (Projekte) abgeschlossen, inklusive Projektdetails*
+*handout-manager · Projektplanung · MVP-Schritt 1 (Auth) abgeschlossen · MVP-Schritt 2 (Projekte) abgeschlossen, inklusive Projektdetails und Integrationstests*
