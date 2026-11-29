@@ -19,6 +19,10 @@ class AccountDeletionIT extends AbstractIntegrationTest {
     private static final String PASSWORD = "secret1234";
     private static final String USER_NAME = "Max";
 
+    private static final String GAME_MASTER_EMAIL = "gm@mustermann.com";
+    private static final String PLAYER_EMAIL = "player@mustermann.com";
+    private static final String PROJECT_NAME = "Curse of Strahd";
+
     @Test
     void shouldRemoveEveryRowOfTheUser_whenDeletingTheAccount() {
         restTemplate.postForEntity("/api/auth/register",
@@ -55,8 +59,70 @@ class AccountDeletionIT extends AbstractIntegrationTest {
                 Integer.class, userId)).isZero();
     }
 
+    @Test
+    void shouldDeleteOwnedProjectsButKeepThePlayers_whenGameMasterDeletesTheAccount() {
+        String gameMasterToken = registerAndLogin(GAME_MASTER_EMAIL, "Max");
+        registerAndLogin(PLAYER_EMAIL, "Moritz");
+        Long projectId = createProject(gameMasterToken, PROJECT_NAME);
+        Long playerId = userIdOf(PLAYER_EMAIL);
+
+        // There is no invitation yet (MVP step 3), so the membership is written directly.
+        jdbcTemplate.update(
+                "INSERT INTO membership (user_id, project_id, membership_role) VALUES (?, ?, 'PLAYER')",
+                playerId, projectId);
+
+        assertThat(countMembershipsOf(projectId)).isEqualTo(2);
+
+        ResponseEntity<Void> deletion = deleteAccount(gameMasterToken);
+
+        assertThat(deletion.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM project WHERE id = ?",
+                Integer.class, projectId)).isZero();
+        assertThat(countMembershipsOf(projectId)).isZero();
+        // The game master's projects go, the players in them stay.
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM user_account WHERE id = ?",
+                Integer.class, playerId)).isOne();
+    }
+
+    @Test
+    void shouldKeepTheProject_whenPlayerDeletesTheAccount() {
+        String gameMasterToken = registerAndLogin(GAME_MASTER_EMAIL, "Max");
+        String playerToken = registerAndLogin(PLAYER_EMAIL, "Moritz");
+        Long projectId = createProject(gameMasterToken, PROJECT_NAME);
+        Long playerId = userIdOf(PLAYER_EMAIL);
+
+        jdbcTemplate.update(
+                "INSERT INTO membership (user_id, project_id, membership_role) VALUES (?, ?, 'PLAYER')",
+                playerId, projectId);
+
+        assertThat(countFor("membership", playerId)).isOne();
+
+        // Before V9 the membership's foreign key blocked this and answered 500.
+        ResponseEntity<Void> deletion = deleteAccount(playerToken);
+
+        assertThat(deletion.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        assertThat(countFor("membership", playerId)).isZero();
+        assertThat(countMembershipsOf(projectId)).isOne();
+
+        // The project is not just still in the table, it still works for its game master.
+        ResponseEntity<String> project = restTemplate.exchange("/api/projects/" + projectId,
+                HttpMethod.GET, new HttpEntity<>(bearer(gameMasterToken)), String.class);
+
+        assertThat(project.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private ResponseEntity<Void> deleteAccount(String accessToken) {
+        return restTemplate.exchange("/api/users/me", HttpMethod.DELETE,
+                new HttpEntity<>(Map.of("password", TEST_PASSWORD), bearer(accessToken)), Void.class);
+    }
+
     private Integer countFor(String table, Long userId) {
         return jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM " + table + " WHERE user_id = ?", Integer.class, userId);
+    }
+
+    private Integer countMembershipsOf(Long projectId) {
+        return jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM membership WHERE project_id = ?", Integer.class, projectId);
     }
 }
