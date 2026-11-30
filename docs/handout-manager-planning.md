@@ -44,7 +44,8 @@ Einstellungen, 44 Vitest-Tests auf Unit- und Komponenten-Ebene.
 Im Browser nachgewiesen: CORS, HttpOnly-Cookie, SameSite, Rotation ohne Diebstahlwarnung,
 Passwortwechsel mit anschließend gültigem Refresh, vollständige Reset-Strecke über Mailtrap.
 GitHub Actions baut und testet Backend und Frontend bei jedem Pull Request.
-Als Nächstes: MVP-Schritt 3 (Spieler einladen, inklusive Anpinnen und Startseite).
+Als Nächstes: MVP-Schritt 3 — Spieler per Einladungslink ins Projekt holen, Mitgliederliste,
+Entfernen, Verlassen, Nickname ändern. Geplant in Abschnitt 9, „MVP-Schritt 3 (geplant)“.
 
 Diese Datei bündelt den gesamten Planungsstand als Kontext für spätere Arbeitssitzungen. Ergänzend: `naming-conventions.md` (Namenskonventionen).
 
@@ -308,9 +309,10 @@ Kern-Durchstich: SL legt Projekt an → lädt Spieler ein → erstellt/lädt Res
 2. **Projekt anlegen** — *abgeschlossen, Backend und Frontend*, erweitert auf anlegen,
    auflisten, einzeln abrufen, umbenennen und löschen, dazu Spielsystem und Beschreibung
    (`feature/project-details`).
-3. **Spieler einladen / zu Projekt hinzufügen** — dazu kommen hier „Nickname ändern“
-   (Spielleiter alle, jeder seinen eigenen) sowie **Anpinnen** von Projekten an der Membership und
-   die Entscheidung, was die **Startseite** zeigt; alle drei aus Schritt 2 hierher vertagt
+3. **Spieler einladen / zu Projekt hinzufügen** — über einen **Einladungslink** pro Projekt, dazu
+   Mitgliederliste, Mitglied entfernen, Projekt verlassen und „Nickname ändern“ (Spielleiter alle,
+   jeder seinen eigenen). Geplant in Abschnitt 9. **Anpinnen** und die **Startseite** wurden aus
+   Schritt 3 herausgenommen und kommen ans Ende (Schritt 6 oder 7).
 4. **Resource erstellen (Text) und hochladen (Datei)**
 5. **Resource pro Spieler freigeben** (Permission)
 6. **Spieler-Sicht:** nur freigegebene Resources anzeigen
@@ -1638,18 +1640,175 @@ Abschnitt 8.*
 die Endpunkte ändern, die diese prüfen sollen. Der Preis: Der Nachweis, dass V9 beim Kontolöschen
 wirklich kaskadiert, wartete einen Branch länger — erbracht in `chore/project-integration-tests`.*
 
-1. **MVP-Schritt 3: Spieler einladen**, dazu Nickname ändern, **Anpinnen** und die Startseite.
-   Anpinnen kam von Schritt 2 hierher: Es ist im Kern ein Feature für die Startseite, lohnt erst bei
-   vielen Projekten (die kommen durch Einladungen) und ist wie Nickname und Einladen eine Änderung
-   an der Membership.
+Branches für MVP-Schritt 3, in dieser Reihenfolge:
+
+1. **`chore/local-seed-data`** — Testpersonas für die lokale Entwicklung (Details unten).
+2. **`feature/membership-backend`** — Migration V11 und die elf Endpunkte, je Endpunkt drei Commits
+   (Endpunkt, Unit-Tests, Controller-Tests).
+3. **`feature/membership-frontend`** — Einstellungsabschnitt für den Link, Beitrittsseite,
+   Mitgliederliste, Weiterleitung nach dem Login.
+4. **`chore/membership-integration-tests`** — Integrationstests für Schritt 3.
+
+„membership“ statt „invite“ im Namen, weil alles in Schritt 3 die Membership betrifft: Beitreten
+legt eine an, Entfernen und Verlassen löschen sie, der Nickname liegt an ihr.
+
+*Anpinnen und Startseite* kamen ursprünglich von Schritt 2 nach Schritt 3 und sind jetzt ans Ende
+gewandert (Schritt 6 oder 7): Schritt 3 war mit dem Einladungslink schon so groß wie die bisherigen
+Projekt-Branches zusammen, und Anpinnen lohnt erst, wenn es durch Beitritte mehrere Projekte pro
+Person gibt.
+
+### MVP-Schritt 3 (geplant)
+
+**Umfang:**
+
+1. **Einladungslink** — erzeugen bzw. erneuern, abschalten, Vorschau für den Eingeladenen,
+   beitreten.
+2. **Weiterleitung nach Login und Registrierung** zurück zum Link.
+3. **Mitgliederliste** im Projekt.
+4. **Mitglied entfernen** (Spielleiter) — Pflicht, sobald jeder mit Link beitreten kann.
+5. **Projekt verlassen** (Spieler) — wer selbst beitreten kann, soll auch selbst gehen können.
+6. **Nickname ändern** — Spielleiter alle, jeder seinen eigenen.
+
+#### Einladungsweg: Link statt E-Mail-Suche
+
+Ursprünglich gedacht war: Spielleiter sucht einen Spieler per E-Mail, schickt eine Einladung, der
+Spieler nimmt an oder lehnt ab. **Verworfen wegen der Suche:** Zeigt sie ein Ergebnis („Ben
+gefunden“ gegen „kein Benutzer“), kann jeder angemeldete Benutzer ein Projekt anlegen und
+durchprobieren, welche Adressen registriert sind — dieselbe Benutzer-Enumeration, die Login,
+Registrierung und Passwort-Reset ausdrücklich verhindern. Discord verrät beim Hinzufügen zwar, ob
+ein Name existiert, sucht aber über **öffentliche** Benutzernamen, nicht über private E-Mails.
+
+Verglichen wurden drei Wege: sichtbare Suche, E-Mail-Einladung in einem Schritt mit immer gleicher
+Antwort, Einladungslink. **Entschieden für den Link**, wie D&D Beyond und Discord-Server: keine
+Suche, also keine Enumeration; der Spielleiter teilt ihn über den Kanal, den die Gruppe ohnehin
+nutzt; rund halber Aufwand der E-Mail-Einladung. Annehmen heißt „Beitreten“, Ablehnen heißt den
+Link nicht nutzen. Die E-Mail-Einladung ist als eigener späterer Schritt vertagt.
+
+#### Der Link
+
+- **Ein Link pro Projekt**, als zwei Spalten an `project` (Migration V11): `invite_token` und
+  `invite_token_expires_at`, beide nullable, UNIQUE auf dem Token, ein CHECK, dass beide nur
+  gemeinsam gesetzt oder leer sind (Muster wie `ck_refresh_token_revoked`). Eine eigene Tabelle
+  bräuchte es erst für mehrere Links gleichzeitig oder Nutzungsgrenzen.
+- **Erzeugt mit `SecureTokenUtil`**, wie Refresh- und Reset-Token.
+- **Im Klartext gespeichert — bewusste Ausnahme** von der Regel „Tokens nur als Hash“. Gehasht
+  könnte der Spielleiter den Link nur direkt nach dem Erzeugen sehen; verlegt er ihn, müsste er
+  einen neuen erzeugen und den schon verteilten entwerten. Vertretbar wegen der Schadenshöhe:
+  Ein geleakter Refresh-Token heißt fremde Sitzung, ein Reset-Token fremdes Konto, ein
+  Einladungslink nur „Beitritt als Spieler“. Durch die Whitelist sieht ein neuer Spieler fast
+  nichts (Projektname, Beschreibung, Mitglieder, keine Inhalte), der Spielleiter sieht jeden
+  Beitritt und kann entfernen oder erneuern, und wer die Datenbank lesen kann, hat ohnehin alles.
+- **Token im URL-Pfad** — ebenfalls eine bewusste Ausnahme von „Geheimnisse nie in die URL“: Ein
+  Einladungslink ist dafür gemacht, als URL in Chats zu landen. Gehört zur selben Ausnahme.
+- **Feste Laufzeit von 7 Tagen**, konfigurierbar über `handout-manager.invite-link.ttl` (Muster
+  wie die Reset-Laufzeit). Ein alter Link im Gruppenchat stirbt von selbst. Erneuern erzeugt ein
+  neues Token und setzt die Laufzeit zurück. Die Einstellungen zeigen, bis wann der Link gilt.
+- **Das Backend liefert nur das Token**, nicht die URL. Das Frontend baut `/join/{token}` mit
+  seiner eigenen Adresse — das Backend muss die Frontend-Adresse nicht kennen.
+- **Der Link legt immer `PLAYER` an.** Damit ist „mehrere `GAME_MASTER`“ für Schritt 3 entschieden:
+  Es bleibt bei einem.
+
+#### Beitritt
+
+- **Beitrittsseite `/join/:token`** zeigt Projektname, Spielsystem und den Namen des Spielleiters,
+  dazu „Beitreten“ und „Abbrechen“. Abbrechen speichert nichts.
+- **Optionaler Nickname beim Beitreten**, leer wird `null`.
+- **Wer schon Mitglied ist**, wird ohne Fehlermeldung ins Projekt geleitet — auch der Spielleiter,
+  der seinen eigenen Link testet.
+- **Nicht angemeldet:** weiter auf `/login`, danach zurück zur Beitrittsseite; ohne Konto über die
+  Registrierung und ebenfalls zurück. Der Router-Guard muss sich das Ziel merken — das gibt es
+  bisher nicht.
+- **Schutz vor Open Redirect:** Das Ziel wird nur übernommen, wenn es ein interner Pfad ist (beginnt
+  mit `/`, nicht mit `//`). Sonst ließe sich über einen präparierten Login-Link auf eine fremde
+  Seite weiterleiten.
+- **Ungültiger oder abgeschalteter Link:** 404, „Dieser Einladungslink ist nicht gültig.“
+  **Abgelaufener Link:** **410 Gone** mit eigener Meldung („abgelaufen, frag deinen Spielleiter
+  nach einem neuen“). Die Unterscheidung verrät nichts, weil Tokens zufällig sind.
+
+#### Mitglieder
+
+- **Alle Mitglieder sehen die Liste**, nicht nur der Spielleiter — am Tisch kennt man sich auch.
+- **Je Eintrag:** Nickname, ohne Nickname der Benutzername, dazu die Rolle. Das Backend liefert
+  beides getrennt, das Frontend entscheidet. **Die E-Mail-Adresse nie**, auch nicht für den
+  Spielleiter.
+- **Reihenfolge:** Spielleiter zuerst, dann Spieler alphabetisch.
+- **`isCurrentUser`** je Eintrag zeigt dem Frontend den eigenen, ohne Benutzer-IDs preiszugeben.
+- **Entfernen nur durch den Spielleiter, nur Spieler als Ziel.** Sich selbst kann er nicht
+  entfernen.
+- **Verlassen nur als Spieler.** Der Spielleiter kann nur löschen — sonst bliebe das Projekt ohne
+  Besitzer.
+- **Wiederbeitritt nach dem Entfernen:** Ein Entfernter könnte mit dem noch gültigen Link
+  zurückkommen. Die Oberfläche fragt deshalb nach dem Entfernen: „Einladungslink auch erneuern?“
+  Bewusst **nicht automatisch** — sonst wäre der Link auch für Leute tot, die gerade eingeladen
+  wurden, ohne dass der Spielleiter es merkt. Keine Sperrliste in Schritt 3.
+- **Wiederbeitritt nach dem Verlassen** ist erlaubt, solange der Link gilt.
+
+#### Nickname
+
+- Spielleiter ändert jeden im Projekt, jeder Spieler nur seinen eigenen.
+- Leer wird `null` (`StringUtil.blankToNull`), höchstens 255 Zeichen.
+- **Keine Eindeutigkeit im Projekt** — zwei „Gandalf“ sind erlaubt; eine Sperre kostet Fehlerfälle
+  und Tests, am Tisch klärt man das selbst.
+- Bearbeitet wird in der Mitgliederliste.
+- **Zwei Endpunkte** (`/me` und `/{membershipId}`), damit jede Regel einfach bleibt.
+
+#### Endpunkte
+
+Wer nicht Mitglied ist, bekommt 404; wer Mitglied ist, aber die Rolle nicht hat, 403 — auch beim
+Versuch des Spielleiters, sich zu entfernen oder das Projekt zu verlassen. Ohne Token 401.
+
+| Methode | Pfad | Erfolg | Wer |
+|---|---|---|---|
+| `GET` | `/api/projects/{projectId}/invite-link` | 200 mit `token` und `expiresAt` (beide `null` ohne gültigen Link) | Spielleiter |
+| `POST` | `/api/projects/{projectId}/invite-link` | 201, neuer Link ersetzt den alten | Spielleiter |
+| `DELETE` | `/api/projects/{projectId}/invite-link` | 204, auch ohne Link | Spielleiter |
+| `GET` | `/api/invite-links/{token}` | 200, Vorschau (Projekt-ID, Name, Spielsystem, Spielleiter, `isMember`); 404 ungültig, 410 abgelaufen | jeder Angemeldete |
+| `POST` | `/api/invite-links/{token}/memberships` | 201 mit `ProjectResponseDTO` (Rolle `PLAYER`), optionaler `nickName`; schon Mitglied: 200 | jeder Angemeldete |
+| `GET` | `/api/projects/{projectId}/memberships` | 200, Liste mit `id`, `userName`, `nickName`, `membershipRole`, `isCurrentUser` | jedes Mitglied |
+| `DELETE` | `/api/projects/{projectId}/memberships/{membershipId}` | 204 | Spielleiter, Ziel nur Spieler |
+| `DELETE` | `/api/projects/{projectId}/memberships/me` | 204 (verlassen) | nur Spieler |
+| `PATCH` | `/api/projects/{projectId}/memberships/{membershipId}/nickname` | 200 mit dem Eintrag | Spielleiter |
+| `PATCH` | `/api/projects/{projectId}/memberships/me/nickname` | 200 mit dem Eintrag | jedes Mitglied |
+
+**Reihenfolge im Backend-Branch:** Migration V11, dann die Liste (`GET …/memberships`) zuerst —
+am einfachsten, und mit ihr ist jeder spätere Schritt in Postman sofort prüfbar —, dann Link
+erzeugen, abrufen, abschalten, Vorschau, Beitritt, Entfernen, Verlassen, Nickname per ID, eigener
+Nickname. In welches Package die neuen Klassen kommen (eigenes `invitation` oder `membership`),
+wird zu Beginn des Branches entschieden.
+
+#### Testpersonas (`chore/local-seed-data`)
+
+- **PowerShell-Skript `scripts/seed-local.ps1`** im Repo-Root. Leert zuerst per
+  `docker compose exec` mit `TRUNCATE user_account, project RESTART IDENTITY CASCADE` (über die API
+  nicht möglich — die Passwörter alter Testkonten sind unbekannt), registriert dann über die
+  **echte API** (echte Validierung, echtes Hashing), loggt die Spielleiter ein und legt ihre
+  Projekte an. Basis-URL fest `http://localhost:8080`, Abbruch beim ersten Fehler, Abbruch mit
+  klarer Meldung, wenn das Backend nicht läuft. Personas und Projekte als Liste oben im Skript.
+- **Verworfen:** eine Flyway-Migration (liefe auch in Produktion), ein Spring-Seeder (Testcode im
+  Produktions-Jar), ein SQL-Skript (BCrypt-Hash von Hand, an der Anwendung vorbei).
+- **12 Personas, 6 Projekte**, alle mit Passwort `pass1234`, Adressen unter `example.com`
+  (reserviert für genau solche Zwecke): `gm.anna` (3 Projekte, darunter eines mit mehrzeiliger
+  Beschreibung und eines ohne), `gm.bernd` (2), `gm.clara` (1, ohne Spielsystem und Beschreibung),
+  dazu neun Spieler `player.<name>` ohne Projekte. Einige Spielleiter mit Nickname, einige ohne.
+- **Doku `docs/test-personas.md`** mit Tabelle, Besonderheiten der Projekte, Skriptaufruf und dem
+  Hinweis „nur lokal“.
+- **Nachtrag nach dem Backend-Branch:** Das Skript holt die Spieler dann über echte Einladungslinks
+  in die Projekte.
 
 ### Vertagte Entscheidungen aus MVP-Schritt 2
 
-- **Mehrere `GAME_MASTER` pro Projekt** — der UNIQUE-Constraint verhindert es nicht. Spätestens
-  beim Einladen (Schritt 3) entscheiden, ob man jemanden als `GAME_MASTER` einladen kann;
-  `createMembership` nimmt die Rolle als Parameter, jeder Aufrufer könnte es also.
-- **Nickname ändern** — Spielleiter alle, jeder seinen eigenen. Kommt mit Schritt 3, weil die
-  Regel erst mit anderen Mitgliedern Sinn hat.
+- **Mehrere `GAME_MASTER` pro Projekt** — der UNIQUE-Constraint verhindert es nicht.
+  *Für Schritt 3 entschieden:* Der Einladungslink legt immer `PLAYER` an, es bleibt bei einem
+  Spielleiter. Offen bleibt es für eine spätere Übergabe oder Co-Spielleiter.
+- ~~**Nickname ändern**~~ — *geplant in Schritt 3* (Abschnitt „MVP-Schritt 3 (geplant)“).
+- **E-Mail-Einladung** als zweiter Weg neben dem Link — eigener Schritt nach Schritt 3, falls sich
+  im Einsatz zeigt, dass sie gebraucht wird. Voraussetzungen dann: immer gleiche Antwort (keine
+  Enumeration), Ablauf, Zurückziehen, Obergrenze gegen Spam.
+- **Sperrliste** („darf nie wieder beitreten“) — nur, falls sich im Einsatz zeigt, dass Erneuern
+  des Links nach dem Entfernen nicht reicht.
+- **Freigaben beim Entfernen und Verlassen mitlöschen** (ab Schritt 5): `permission` hängt am
+  Benutzer und an der Resource, nicht an der Membership — die Kaskade räumt sie beim Entfernen
+  aus einem Projekt **nicht** ab. Das muss der Service tun.
 - **Spielleiter-Status weitergeben** statt die Kampagne beim Kontolöschen mitzulöschen. Hängt an
   „mehrere `GAME_MASTER`“, frühestens nach Schritt 3.
 - **`resource.created_by` → `ON DELETE SET NULL`**, sobald jemand anderes als der Spielleiter
@@ -1666,10 +1825,10 @@ wirklich kaskadiert, wartete einen Branch länger — erbracht in `chore/project
 
 ### Offene Punkte aus MVP-Schritt 2 im Frontend
 
-- **Was die Startseite zeigt** — offen, wird mit Schritt 3 entschieden. Verworfen: „zuletzt
+- **Was die Startseite zeigt** — offen, entschieden wird am Ende (Schritt 6 oder 7). Verworfen: „zuletzt
   benutzt“ im Local Storage (nur pro Browser) oder an der Membership (`GET` mit Nebenwirkung);
   „die drei neuesten“ nach `id` als Platzhalter wurde nicht gebaut, weil das Anpinnen es ersetzt.
-- **Anpinnen** an der Membership (Spalte, Migration, Endpunkt) — mit Schritt 3, siehe oben.
+- **Anpinnen** an der Membership (Spalte, Migration, Endpunkt) — am Ende (Schritt 6 oder 7).
 - **`watch` auf `projectId` in der `ProjectView`**, sobald es Links von einem Projekt zum anderen
   gibt: Vue verwendet die Komponente dann weiter, `onMounted` läuft nicht erneut.
 - **Markierung in der Navbar auf der Detailseite fehlt** — `active-class` greift nur für dieselbe
