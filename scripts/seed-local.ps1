@@ -1,5 +1,8 @@
-# Local development only: wipes the local database and fills it with test personas.
+﻿# Local development only: wipes the local database and fills it with test personas.
 # Never point this script at a real environment.
+#
+# Must be saved as UTF-8 with BOM. Windows PowerShell 5.1 reads BOM-less files as
+# Windows-1252, which turns every umlaut in the persona data into two broken characters.
 
 $ErrorActionPreference = 'Stop'
 
@@ -33,7 +36,8 @@ $GameMasters = @(
 $Players = @('Ben', 'Chris', 'Dana', 'Emil', 'Fiona', 'Georg', 'Hanna', 'Ivo', 'Julia')
 
 # Windows PowerShell 5.1 does not reliably send a string body as UTF-8, so the body is
-# converted to UTF-8 bytes here. Without this, umlauts arrive broken in the database.
+# converted to UTF-8 bytes here. This only covers the request: the script file itself
+# must still be saved with BOM (see the top of this file).
 function Invoke-Api {
     param([string]$Method, [string]$Path, [hashtable]$Body, [string]$Token)
 
