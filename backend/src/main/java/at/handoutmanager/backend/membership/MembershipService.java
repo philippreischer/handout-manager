@@ -1,5 +1,7 @@
 package at.handoutmanager.backend.membership;
 
+import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.common.StringUtil;
 import org.springframework.stereotype.Service;
 
@@ -29,5 +31,18 @@ public class MembershipService {
 
     public Optional<Membership> findMembership(Long userId, Long projectId){
         return membershipRepository.findByUserIdAndProjectId(userId, projectId);
+    }
+
+    public Membership findMembershipOrThrow(Long userId, Long projectId){
+        return findMembership(userId, projectId)
+                .orElseThrow(()-> new ProjectNotFoundException(
+                        "No membership found, userId: " + userId + ", projectId: " + projectId));
+    }
+
+    public void requireGameMaster(Membership membership){
+        if (membership.getMembershipRole() != MembershipRole.GAME_MASTER){
+            throw new ProjectAccessDeniedException(
+                    "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
+        }
     }
 }

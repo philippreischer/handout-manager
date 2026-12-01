@@ -1,4 +1,4 @@
-package at.handoutmanager.backend.project;
+package at.handoutmanager.backend.common;
 
 public class ProjectAccessDeniedException extends RuntimeException {
     public ProjectAccessDeniedException(String message) {

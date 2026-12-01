@@ -2,8 +2,6 @@ package at.handoutmanager.backend.common;
 
 import at.handoutmanager.backend.auth.InvalidCredentialsException;
 import at.handoutmanager.backend.auth.InvalidPasswordResetTokenException;
-import at.handoutmanager.backend.project.ProjectAccessDeniedException;
-import at.handoutmanager.backend.project.ProjectNotFoundException;
 import at.handoutmanager.backend.security.InvalidRefreshTokenException;
 import at.handoutmanager.backend.user.EmailAlreadyExistsException;
 import at.handoutmanager.backend.user.PasswordMismatchException;

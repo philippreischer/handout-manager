@@ -7,9 +7,13 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import at.handoutmanager.backend.common.ProjectNotFoundException;
+import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class MembershipServiceTest {
@@ -63,6 +67,41 @@ class MembershipServiceTest {
         assertThat(savedMembership.getProjectId()).isEqualTo(PROJECT_ID);
         assertThat(savedMembership.getNickName()).isEqualTo(NICK_NAME);
         assertThat(savedMembership.getMembershipRole()).isEqualTo(MembershipRole.GAME_MASTER);
+    }
+
+    //findMembershipOrThrow
+    @Test
+    void shouldReturnMembership_whenUserIsMember() {
+        Membership membership = new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER);
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(membership));
+
+        Membership result = sut.findMembershipOrThrow(USER_ID, PROJECT_ID);
+
+        assertThat(result).isSameAs(membership);
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMember() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+    }
+
+    //requireGameMaster
+    @Test
+    void shouldNotThrow_whenMembershipIsGameMaster() {
+        Membership membership = new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER);
+
+        assertThatCode(() -> sut.requireGameMaster(membership)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldThrowAccessDenied_whenMembershipIsPlayer() {
+        Membership membership = new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER);
+
+        assertThatThrownBy(() -> sut.requireGameMaster(membership))
+                .isInstanceOf(ProjectAccessDeniedException.class);
     }
 
 }
