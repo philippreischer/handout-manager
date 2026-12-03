@@ -3,6 +3,8 @@ package at.handoutmanager.backend.project;
 import at.handoutmanager.backend.common.Auditable;
 import jakarta.persistence.*;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "project")
 
@@ -21,12 +23,28 @@ public class Project extends Auditable {
     @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
+    @Column(name = "invite_token", length = 43)
+    private String inviteToken;
+
+    @Column(name = "invite_token_expires_at")
+    private Instant inviteTokenExpiresAt;
+
     protected Project(){}
 
     public Project(String name, String gameSystem, String description) {
         this.name = name;
         this.gameSystem = gameSystem;
         this.description = description;
+    }
+
+    public void renewInviteToken(String inviteToken, Instant expiresAt){
+        this.inviteToken = inviteToken;
+        this.inviteTokenExpiresAt = expiresAt;
+    }
+
+    public void clearInviteToken(){
+        this.inviteToken = null;
+        this.inviteTokenExpiresAt = null;
     }
 
     public Long getId() {
@@ -55,5 +73,13 @@ public class Project extends Auditable {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getInviteToken() {
+        return inviteToken;
+    }
+
+    public Instant getInviteTokenExpiresAt() {
+        return inviteTokenExpiresAt;
     }
 }
