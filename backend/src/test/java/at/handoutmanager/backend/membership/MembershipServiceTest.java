@@ -1,5 +1,8 @@
 package at.handoutmanager.backend.membership;
 
+import at.handoutmanager.backend.user.User;
+import at.handoutmanager.backend.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -9,6 +12,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -23,15 +32,48 @@ class MembershipServiceTest {
     private static final String NICK_NAME = "Strahd von Zarovich";
     private static final String BLANK_NICK_NAME = "   ";
     private static final String NICK_NAME_WITH_SURROUNDING_SPACES = "  Strahd von Zarovich  ";
+    private static final Long BERT_ID = 11L;
+    private static final Long ANTON_ID = 12L;
+    private static final Long AERNI_ID = 13L;
+    private static final String ZORA = "Zora";
+    private static final String BERT = "Bert";
+    private static final String ANTON = "Anton";
+    private static final String XAVER = "Xaver";
+    private static final String AERNI = "Ärni";
 
     @Mock
     private MembershipRepository membershipRepositoryMock;
+
+    @Mock
+    private UserRepository userRepositoryMock;
 
     @InjectMocks
     private MembershipService sut;
 
     @Captor
     private ArgumentCaptor<Membership> membershipCaptor;
+
+    private User zora;
+    private User bert;
+    private User anton;
+    private User aerni;
+    private Membership zoraMembership;
+    private Membership bertMembership;
+    private Membership antonMembership;
+    private Membership aerniMembership;
+
+    @BeforeEach
+    void setUp() {
+        zora = userWithId(USER_ID, ZORA);
+        bert = userWithId(BERT_ID, BERT);
+        anton = userWithId(ANTON_ID, ANTON);
+        aerni = userWithId(AERNI_ID, AERNI);
+
+        zoraMembership = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.GAME_MASTER);
+        bertMembership = new Membership(BERT_ID, PROJECT_ID, null, MembershipRole.PLAYER);
+        antonMembership = new Membership(ANTON_ID, PROJECT_ID, XAVER, MembershipRole.PLAYER);
+        aerniMembership = new Membership(AERNI_ID, PROJECT_ID, null, MembershipRole.PLAYER);
+    }
 
     @Test
     void shouldStoreNullNickName_whenNickNameIsNull() {
@@ -104,4 +146,81 @@ class MembershipServiceTest {
                 .isInstanceOf(ProjectAccessDeniedException.class);
     }
 
+    //getMembershipsForProject
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMemberOnMembershipList() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.getMembershipsForProject(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).findByProjectId(any());
+    }
+
+    @Test
+    void shouldSortGameMasterFirstAndPlayersByDisplayName_whenMembershipsAreListed() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByProjectId(PROJECT_ID))
+                .thenReturn(List.of(bertMembership, zoraMembership, antonMembership, aerniMembership));
+        when(userRepositoryMock.findAllById(any())).thenReturn(List.of(anton, aerni, zora, bert));
+
+        List<MembershipSummary> result = sut.getMembershipsForProject(USER_ID, PROJECT_ID);
+
+        assertThat(result).extracting(MembershipSummary::userName).containsExactly(ZORA, AERNI, BERT, ANTON);
+    }
+
+    @Test
+    void shouldTakeUserNameFromUserAndNickNameFromMembership_whenMembershipsAreListed() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByProjectId(PROJECT_ID))
+                .thenReturn(List.of(bertMembership, zoraMembership, antonMembership, aerniMembership));
+        when(userRepositoryMock.findAllById(any())).thenReturn(List.of(anton, aerni, zora, bert));
+
+        List<MembershipSummary> result = sut.getMembershipsForProject(USER_ID, PROJECT_ID);
+
+        assertThat(result)
+                .extracting(MembershipSummary::userName, MembershipSummary::nickName)
+                .containsExactlyInAnyOrder(
+                        tuple(ZORA, null),
+                        tuple(BERT, null),
+                        tuple(ANTON, XAVER),
+                        tuple(AERNI, null));
+    }
+
+    @Test
+    void shouldMarkOnlyOwnMembershipAsCurrentUser_whenMembershipsAreListed() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(BERT_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+        when(membershipRepositoryMock.findByProjectId(PROJECT_ID))
+                .thenReturn(List.of(bertMembership, zoraMembership, antonMembership, aerniMembership));
+        when(userRepositoryMock.findAllById(any())).thenReturn(List.of(anton, aerni, zora, bert));
+
+        List<MembershipSummary> result = sut.getMembershipsForProject(BERT_ID, PROJECT_ID);
+
+        assertThat(result)
+                .extracting(MembershipSummary::userName, MembershipSummary::isCurrentUser)
+                .containsExactlyInAnyOrder(
+                        tuple(ZORA, false),
+                        tuple(BERT, true),
+                        tuple(ANTON, false),
+                        tuple(AERNI, false));
+    }
+
+    @Test
+    void shouldLoadAllUsersInOneQuery_whenMembershipsAreListed() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByProjectId(PROJECT_ID))
+                .thenReturn(List.of(bertMembership, zoraMembership, antonMembership, aerniMembership));
+        when(userRepositoryMock.findAllById(any())).thenReturn(List.of(anton, aerni, zora, bert));
+
+        sut.getMembershipsForProject(USER_ID, PROJECT_ID);
+
+        verify(userRepositoryMock, times(1)).findAllById(any());
+        verify(userRepositoryMock, never()).findById(any());
+    }
+
+    private User userWithId(Long id, String userName) {
+        User user = new User(userName.toLowerCase() + "@example.com","hash", userName);
+        ReflectionTestUtils.setField(user, "id", id);
+        return user;
+    }
 }
