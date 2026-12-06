@@ -1,0 +1,60 @@
+package at.handoutmanager.backend.project.invite;
+
+import at.handoutmanager.backend.common.ProjectNotFoundException;
+import at.handoutmanager.backend.membership.Membership;
+import at.handoutmanager.backend.membership.MembershipService;
+import at.handoutmanager.backend.project.Project;
+import at.handoutmanager.backend.project.ProjectRepository;
+import at.handoutmanager.backend.security.SecureTokenUtil;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+@Service
+public class InviteLinkService {
+
+    private static final Logger log = LoggerFactory.getLogger(InviteLinkService.class);
+
+    private final InviteLinkProperties inviteLinkProperties;
+    private final MembershipService membershipService;
+    private final ProjectRepository projectRepository;
+
+    public InviteLinkService(InviteLinkProperties inviteLinkProperties,
+                             MembershipService membershipService,
+                             ProjectRepository projectRepository) {
+        this.inviteLinkProperties = inviteLinkProperties;
+        this.membershipService = membershipService;
+        this.projectRepository = projectRepository;
+    }
+
+    @Transactional
+    public InviteLinkSummary createInviteLink(Long userId, Long projectId) {
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
+
+        Project project = findProjectOrThrow(projectId);
+
+        // Stored as plain text on purpose: the game master must be able to copy the
+        // link again later. A leaked link only grants joining as a player.
+        String token = SecureTokenUtil.createRawToken();
+        Instant expiresAt = Instant.now().plus(inviteLinkProperties.getTtl());
+
+        project.renewInviteToken(token, expiresAt);
+        Project savedProject = projectRepository.save(project);
+
+        // Never log the token itself: anyone reading the log could join the project.
+        log.info("Invite link created for project {} by user {}", projectId, userId);
+
+        return new InviteLinkSummary(savedProject.getInviteToken(), savedProject.getInviteTokenExpiresAt());
+    }
+
+    // Deliberately duplicated from ProjectService instead of made public there: a public
+    // lookup by id without an access check would invite IDOR in a future caller.
+    private Project findProjectOrThrow(Long projectId) {
+        return projectRepository.findById(projectId)
+                .orElseThrow(() -> new ProjectNotFoundException("Project does not exist: " + projectId));
+    }
+}
