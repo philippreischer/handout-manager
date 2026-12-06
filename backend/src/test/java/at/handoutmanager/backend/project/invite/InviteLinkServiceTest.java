@@ -1,0 +1,147 @@
+package at.handoutmanager.backend.project.invite;
+
+import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import at.handoutmanager.backend.common.ProjectNotFoundException;
+import at.handoutmanager.backend.membership.Membership;
+import at.handoutmanager.backend.membership.MembershipRole;
+import at.handoutmanager.backend.membership.MembershipService;
+import at.handoutmanager.backend.project.Project;
+import at.handoutmanager.backend.project.ProjectRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class InviteLinkServiceTest {
+
+    private static final Long USER_ID = 1L;
+    private static final Long PROJECT_ID = 2L;
+    private static final String PROJECT_NAME = "Curse of Strahd";
+    // Deliberately not the default of 7 days: a hard-coded lifetime in the service
+    // would still pass a test that uses the default.
+    private static final Duration TTL = Duration.ofHours(1);
+    private static final String OLD_TOKEN = "old-token";
+    private static final Instant OLD_EXPIRES_AT = Instant.parse("2026-01-01T00:00:00Z");
+
+    @Mock
+    private MembershipService membershipServiceMock;
+
+    @Mock
+    private ProjectRepository projectRepositoryMock;
+
+    @Captor
+    private ArgumentCaptor<Project> projectCaptor;
+
+    private InviteLinkService sut;
+    private Project project;
+    private Membership gameMasterMembership;
+    private Membership playerMembership;
+
+    @BeforeEach
+    void setUp() {
+        // A real data holder, not a mock - so @InjectMocks is out and sut is built by hand.
+        InviteLinkProperties inviteLinkProperties = new InviteLinkProperties();
+        inviteLinkProperties.setTtl(TTL);
+        sut = new InviteLinkService(inviteLinkProperties, membershipServiceMock, projectRepositoryMock);
+
+        project = new Project(PROJECT_NAME, null, null);
+        ReflectionTestUtils.setField(project, "id", PROJECT_ID);
+        gameMasterMembership = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.GAME_MASTER);
+        playerMembership = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.PLAYER);
+    }
+
+    //createInviteLink
+    @Test
+    void shouldStoreAndReturnNewToken_whenGameMasterCreatesInviteLink() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectRepositoryMock.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        InviteLinkSummary result = sut.createInviteLink(USER_ID, PROJECT_ID);
+
+        verify(projectRepositoryMock).save(projectCaptor.capture());
+        Project savedProject = projectCaptor.getValue();
+        assertThat(savedProject.getInviteToken()).hasSize(43);
+        assertThat(result.token()).isEqualTo(savedProject.getInviteToken());
+        assertThat(result.expiresAt()).isEqualTo(savedProject.getInviteTokenExpiresAt());
+    }
+
+    @Test
+    void shouldSetExpiryFromConfiguredTtl_whenInviteLinkIsCreated() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectRepositoryMock.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Instant before = Instant.now();
+        InviteLinkSummary result = sut.createInviteLink(USER_ID, PROJECT_ID);
+        Instant after = Instant.now();
+
+        assertThat(result.expiresAt()).isBetween(before.plus(TTL), after.plus(TTL));
+    }
+
+    @Test
+    void shouldReplaceExistingToken_whenInviteLinkIsRenewed() {
+        project.renewInviteToken(OLD_TOKEN, OLD_EXPIRES_AT);
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectRepositoryMock.save(any(Project.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        sut.createInviteLink(USER_ID, PROJECT_ID);
+
+        verify(projectRepositoryMock).save(projectCaptor.capture());
+        assertThat(projectCaptor.getValue().getInviteToken()).isNotEqualTo(OLD_TOKEN);
+        assertThat(projectCaptor.getValue().getInviteTokenExpiresAt()).isAfter(OLD_EXPIRES_AT);
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMemberOnInviteLinkCreation() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
+
+        assertThatThrownBy(() -> sut.createInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(projectRepositoryMock, never()).findById(any());
+        verify(projectRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowAccessDenied_whenUserIsNotGameMasterOnInviteLinkCreation() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
+
+        assertThatThrownBy(() -> sut.createInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+
+        verify(projectRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenProjectDoesNotExistOnInviteLinkCreation() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.createInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(projectRepositoryMock, never()).save(any());
+    }
+}
