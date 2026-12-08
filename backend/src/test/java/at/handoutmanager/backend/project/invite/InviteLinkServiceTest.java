@@ -20,8 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
@@ -212,5 +211,61 @@ class InviteLinkServiceTest {
 
         assertThatThrownBy(() -> sut.getInviteLink(USER_ID, PROJECT_ID))
                 .isInstanceOf(ProjectNotFoundException.class);
+    }
+
+    //deleteInviteLink
+    @Test
+    void shouldClearInviteTokenAndSave_whenGameMasterDeletesInviteLink() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        sut.deleteInviteLink(USER_ID, PROJECT_ID);
+
+        verify(projectRepositoryMock).save(projectCaptor.capture());
+        assertThat(projectCaptor.getValue().getInviteToken()).isNull();
+        assertThat(projectCaptor.getValue().getInviteTokenExpiresAt()).isNull();
+    }
+
+    @Test
+    void shouldNotFail_whenNoInviteLinkExistsOnDeletion() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(project));
+
+        assertThatCode(() -> sut.deleteInviteLink(USER_ID, PROJECT_ID)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMemberOnInviteLinkDeletion() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
+
+        assertThatThrownBy(() -> sut.deleteInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(projectRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowAccessDenied_whenUserIsNotGameMasterOnInviteLinkDeletion() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
+
+        assertThatThrownBy(() -> sut.deleteInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+
+        verify(projectRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenProjectDoesNotExistOnInviteLinkDeletion() {
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
+        when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.deleteInviteLink(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(projectRepositoryMock, never()).save(any());
     }
 }

@@ -70,7 +70,6 @@ public class InviteLinkService {
         membershipService.requireGameMaster(membership);
 
         Project project = findProjectOrThrow(projectId);
-
         project.clearInviteToken();
 
         projectRepository.save(project);
