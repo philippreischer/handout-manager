@@ -47,6 +47,10 @@ public class Project extends Auditable {
         this.inviteTokenExpiresAt = null;
     }
 
+    public boolean hasActiveInviteToken(Instant now){
+       return inviteToken != null && now.isBefore(this.inviteTokenExpiresAt);
+    }
+
     public Long getId() {
         return id;
     }

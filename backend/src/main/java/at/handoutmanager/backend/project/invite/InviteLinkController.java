@@ -23,4 +23,12 @@ public class InviteLinkController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(InviteLinkResponseDTO.from(link));
     }
+
+    @GetMapping("/projects/{projectId}/invite-link")
+    public ResponseEntity<InviteLinkResponseDTO> getInviteLink(@AuthenticationPrincipal Long userId,
+                                                                @PathVariable Long projectId){
+        InviteLinkSummary link = inviteLinkService.getInviteLink(userId, projectId);
+
+        return ResponseEntity.ok(InviteLinkResponseDTO.from(link));
+    }
 }

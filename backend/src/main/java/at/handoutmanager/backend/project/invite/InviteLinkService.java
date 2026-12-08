@@ -51,10 +51,24 @@ public class InviteLinkService {
         return new InviteLinkSummary(savedProject.getInviteToken(), savedProject.getInviteTokenExpiresAt());
     }
 
+    public InviteLinkSummary getInviteLink(Long userId, Long projectId){
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
+
+        Project project = findProjectOrThrow(projectId);
+
+        if (!project.hasActiveInviteToken(Instant.now())) {
+            return new InviteLinkSummary(null, null);
+        }
+
+        return new InviteLinkSummary(project.getInviteToken(), project.getInviteTokenExpiresAt());
+    }
+
     // Deliberately duplicated from ProjectService instead of made public there: a public
     // lookup by id without an access check would invite IDOR in a future caller.
     private Project findProjectOrThrow(Long projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project does not exist: " + projectId));
     }
+
 }
