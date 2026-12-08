@@ -64,6 +64,20 @@ public class InviteLinkService {
         return new InviteLinkSummary(project.getInviteToken(), project.getInviteTokenExpiresAt());
     }
 
+    @Transactional
+    public void deleteInviteLink(Long userId, Long projectId){
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
+
+        Project project = findProjectOrThrow(projectId);
+
+        project.clearInviteToken();
+
+        projectRepository.save(project);
+
+        log.info("Invite link disabled for project {} by user {}", projectId, userId);
+    }
+
     // Deliberately duplicated from ProjectService instead of made public there: a public
     // lookup by id without an access check would invite IDOR in a future caller.
     private Project findProjectOrThrow(Long projectId) {

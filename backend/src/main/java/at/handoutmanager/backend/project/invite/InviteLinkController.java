@@ -31,4 +31,12 @@ public class InviteLinkController {
 
         return ResponseEntity.ok(InviteLinkResponseDTO.from(link));
     }
+
+    @DeleteMapping("/projects/{projectId}/invite-link")
+    public ResponseEntity<Void> deleteInviteLink(@AuthenticationPrincipal Long userId,
+                                              @PathVariable Long projectId){
+        inviteLinkService.deleteInviteLink(userId, projectId);
+
+        return ResponseEntity.noContent().build();
+    }
 }
