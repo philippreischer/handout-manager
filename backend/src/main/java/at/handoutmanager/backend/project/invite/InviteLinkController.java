@@ -39,4 +39,12 @@ public class InviteLinkController {
 
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/invite-links/{token}")
+    public ResponseEntity<InvitePreviewResponseDTO> getInvitePreview(@AuthenticationPrincipal Long userId,
+                                                 @PathVariable String token){
+        InvitePreviewSummary preview = inviteLinkService.getInvitePreview(userId, token);
+
+        return ResponseEntity.ok(InvitePreviewResponseDTO.from(preview));
+    }
 }

@@ -78,6 +78,16 @@ public class InviteLinkService {
         log.info("Invite link disabled for project {} by user {}", projectId, userId);
     }
 
+    public InvitePreviewSummary getInvitePreview(Long userId, String token){
+        Project project = findProjectByActiveInviteTokenOrThrow(token);
+
+        boolean isMember = membershipService.findMembership(userId, project.getId()).isPresent();
+
+        return InvitePreviewSummary.of(project, isMember);
+    }
+
+
+
     // Deliberately duplicated from ProjectService instead of made public there: a public
     // lookup by id without an access check would invite IDOR in a future caller.
     private Project findProjectOrThrow(Long projectId) {
