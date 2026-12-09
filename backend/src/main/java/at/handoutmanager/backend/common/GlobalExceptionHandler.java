@@ -2,6 +2,8 @@ package at.handoutmanager.backend.common;
 
 import at.handoutmanager.backend.auth.InvalidCredentialsException;
 import at.handoutmanager.backend.auth.InvalidPasswordResetTokenException;
+import at.handoutmanager.backend.project.invite.ExpiredInviteLinkException;
+import at.handoutmanager.backend.project.invite.InvalidInviteLinkException;
 import at.handoutmanager.backend.security.InvalidRefreshTokenException;
 import at.handoutmanager.backend.user.EmailAlreadyExistsException;
 import at.handoutmanager.backend.user.PasswordMismatchException;
@@ -142,4 +144,21 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(InvalidInviteLinkException.class)
+    public ProblemDetail handleInvalidInviteLink(InvalidInviteLinkException e){
+        log.warn("Invite link not valid: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problem.setTitle("Invite link not valid");
+        return problem;
+    }
+
+    @ExceptionHandler(ExpiredInviteLinkException.class)
+    public ProblemDetail handleExpiredInviteLink(ExpiredInviteLinkException e){
+        log.warn("Invite link expired: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.GONE);
+        problem.setTitle("Invite link expired");
+        return problem;
+    }
 }

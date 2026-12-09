@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Optional;
 
 @Service
 public class InviteLinkService {
@@ -82,6 +83,18 @@ public class InviteLinkService {
     private Project findProjectOrThrow(Long projectId) {
         return projectRepository.findById(projectId)
                 .orElseThrow(() -> new ProjectNotFoundException("Project does not exist: " + projectId));
+    }
+
+    private Project findProjectByActiveInviteTokenOrThrow(String token) {
+        Project project = projectRepository.findByInviteToken(token)
+                .orElseThrow(() -> new InvalidInviteLinkException("Invite link not valid"));
+
+        if (!project.hasActiveInviteToken(Instant.now())) {
+            // Project id, never the token: the message ends up in the log.
+            throw new ExpiredInviteLinkException("Invite link expired for project " + project.getId());
+        }
+
+        return project;
     }
 
 }
