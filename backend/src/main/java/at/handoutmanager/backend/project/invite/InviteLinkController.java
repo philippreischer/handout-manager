@@ -1,5 +1,7 @@
 package at.handoutmanager.backend.project.invite;
 
+import at.handoutmanager.backend.project.ProjectResponseDTO;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,7 +28,7 @@ public class InviteLinkController {
 
     @GetMapping("/projects/{projectId}/invite-link")
     public ResponseEntity<InviteLinkResponseDTO> getInviteLink(@AuthenticationPrincipal Long userId,
-                                                                @PathVariable Long projectId){
+                                                               @PathVariable Long projectId){
         InviteLinkSummary link = inviteLinkService.getInviteLink(userId, projectId);
 
         return ResponseEntity.ok(InviteLinkResponseDTO.from(link));
@@ -34,7 +36,7 @@ public class InviteLinkController {
 
     @DeleteMapping("/projects/{projectId}/invite-link")
     public ResponseEntity<Void> deleteInviteLink(@AuthenticationPrincipal Long userId,
-                                              @PathVariable Long projectId){
+                                                 @PathVariable Long projectId){
         inviteLinkService.deleteInviteLink(userId, projectId);
 
         return ResponseEntity.noContent().build();
@@ -42,9 +44,19 @@ public class InviteLinkController {
 
     @GetMapping("/invite-links/{token}")
     public ResponseEntity<InvitePreviewResponseDTO> getInvitePreview(@AuthenticationPrincipal Long userId,
-                                                 @PathVariable String token){
+                                                                     @PathVariable String token){
         InvitePreviewSummary preview = inviteLinkService.getInvitePreview(userId, token);
 
         return ResponseEntity.ok(InvitePreviewResponseDTO.from(preview));
+    }
+
+    @PostMapping("/invite-links/{token}/memberships")
+    public ResponseEntity<ProjectResponseDTO> joinProject(@AuthenticationPrincipal Long userId,
+                                                          @PathVariable String token,
+                                                          @Valid @RequestBody InviteLinkJoinRequestDTO request) {
+        InviteLinkJoinResult result = inviteLinkService.joinProject(userId, token, request.nickName());
+
+        HttpStatus status = result.isNewMembership() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(ProjectResponseDTO.from(result.project()));
     }
 }

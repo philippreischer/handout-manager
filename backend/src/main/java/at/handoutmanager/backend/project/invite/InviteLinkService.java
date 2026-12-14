@@ -2,9 +2,11 @@ package at.handoutmanager.backend.project.invite;
 
 import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.membership.Membership;
+import at.handoutmanager.backend.membership.MembershipRole;
 import at.handoutmanager.backend.membership.MembershipService;
 import at.handoutmanager.backend.project.Project;
 import at.handoutmanager.backend.project.ProjectRepository;
+import at.handoutmanager.backend.project.ProjectSummary;
 import at.handoutmanager.backend.security.SecureTokenUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,6 +88,22 @@ public class InviteLinkService {
         return InvitePreviewSummary.of(project, isMember);
     }
 
+    @Transactional
+    public InviteLinkJoinResult joinProject(Long userId, String token, String nickName){
+        Project project = findProjectByActiveInviteTokenOrThrow(token);
+
+        Optional<Membership> existingMembership = membershipService.findMembership(userId, project.getId());
+
+        if (existingMembership.isPresent()) {
+            MembershipRole role = existingMembership.get().getMembershipRole();
+            return new InviteLinkJoinResult(ProjectSummary.of(project, role), false);
+        }
+
+        Membership membership = membershipService.createMembership(userId, project.getId(), nickName, MembershipRole.PLAYER);
+        log.info("User {} joined project {} via invite link", userId, project.getId());
+
+        return new InviteLinkJoinResult(ProjectSummary.of(project, membership.getMembershipRole()), true);
+    }
 
 
     // Deliberately duplicated from ProjectService instead of made public there: a public
