@@ -40,6 +40,7 @@ class InviteLinkServiceTest {
     private static final Instant OLD_EXPIRES_AT = Instant.parse("2026-01-01T00:00:00Z");
     private static final String ACTIVE_TOKEN = "active-token";
     private static final Instant ACTIVE_EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
+    private static final String GAME_SYSTEM = "D&D 5e";
 
     @Mock
     private MembershipService membershipServiceMock;
@@ -62,7 +63,7 @@ class InviteLinkServiceTest {
         inviteLinkProperties.setTtl(TTL);
         sut = new InviteLinkService(inviteLinkProperties, membershipServiceMock, projectRepositoryMock);
 
-        project = new Project(PROJECT_NAME, null, null);
+        project = new Project(PROJECT_NAME, GAME_SYSTEM, null);
         ReflectionTestUtils.setField(project, "id", PROJECT_ID);
         gameMasterMembership = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.GAME_MASTER);
         playerMembership = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.PLAYER);
@@ -267,5 +268,51 @@ class InviteLinkServiceTest {
                 .isInstanceOf(ProjectNotFoundException.class);
 
         verify(projectRepositoryMock, never()).save(any());
+    }
+
+    //getInvitePreview
+    @Test
+    void shouldReturnPreview_whenInviteLinkIsActive() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.of(project));
+        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        InvitePreviewSummary result = sut.getInvitePreview(USER_ID, ACTIVE_TOKEN);
+
+        assertThat(result).isEqualTo(new InvitePreviewSummary(PROJECT_ID, PROJECT_NAME, GAME_SYSTEM, false));
+        // The token is the access here, not a membership: no 404 for non-members.
+        verify(membershipServiceMock, never()).findMembershipOrThrow(any(), any());
+    }
+
+    @Test
+    void shouldMarkAsMember_whenUserIsAlreadyMemberOnPreview() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.of(project));
+        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.of(playerMembership));
+
+        InvitePreviewSummary result = sut.getInvitePreview(USER_ID, ACTIVE_TOKEN);
+
+        assertThat(result.isMember()).isTrue();
+    }
+
+    @Test
+    void shouldThrowInvalidInviteLink_whenTokenIsUnknownOnPreview() {
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.getInvitePreview(USER_ID, ACTIVE_TOKEN))
+                .isInstanceOf(InvalidInviteLinkException.class);
+
+        verify(membershipServiceMock, never()).findMembership(any(), any());
+    }
+
+    @Test
+    void shouldThrowExpiredInviteLink_whenInviteLinkIsExpiredOnPreview() {
+        project.renewInviteToken(OLD_TOKEN, OLD_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(OLD_TOKEN)).thenReturn(Optional.of(project));
+
+        assertThatThrownBy(() -> sut.getInvitePreview(USER_ID, OLD_TOKEN))
+                .isInstanceOf(ExpiredInviteLinkException.class);
+
+        verify(membershipServiceMock, never()).findMembership(any(), any());
     }
 }
