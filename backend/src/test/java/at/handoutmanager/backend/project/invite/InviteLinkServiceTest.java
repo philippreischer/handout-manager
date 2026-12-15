@@ -7,6 +7,7 @@ import at.handoutmanager.backend.membership.MembershipRole;
 import at.handoutmanager.backend.membership.MembershipService;
 import at.handoutmanager.backend.project.Project;
 import at.handoutmanager.backend.project.ProjectRepository;
+import at.handoutmanager.backend.project.ProjectSummary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -41,6 +42,7 @@ class InviteLinkServiceTest {
     private static final String ACTIVE_TOKEN = "active-token";
     private static final Instant ACTIVE_EXPIRES_AT = Instant.parse("2099-01-01T00:00:00Z");
     private static final String GAME_SYSTEM = "D&D 5e";
+    private static final String NICK_NAME = "Van Richten";
 
     @Mock
     private MembershipService membershipServiceMock;
@@ -314,5 +316,69 @@ class InviteLinkServiceTest {
                 .isInstanceOf(ExpiredInviteLinkException.class);
 
         verify(membershipServiceMock, never()).findMembership(any(), any());
+    }
+
+    //joinProject
+    @Test
+    void shouldCreatePlayerMembership_whenUserJoinsViaActiveLink() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.of(project));
+        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.createMembership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER))
+                .thenReturn(playerMembership);
+
+        InviteLinkJoinResult result = sut.joinProject(USER_ID, ACTIVE_TOKEN, NICK_NAME);
+
+        verify(membershipServiceMock).createMembership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER);
+        assertThat(result.isNewMembership()).isTrue();
+        assertThat(result.project())
+                .isEqualTo(new ProjectSummary(PROJECT_ID, PROJECT_NAME, GAME_SYSTEM, null, MembershipRole.PLAYER));
+    }
+
+    @Test
+    void shouldNotCreateMembership_whenUserIsAlreadyPlayer() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.of(project));
+        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.of(playerMembership));
+
+        InviteLinkJoinResult result = sut.joinProject(USER_ID, ACTIVE_TOKEN, NICK_NAME);
+
+        verify(membershipServiceMock, never()).createMembership(any(), any(), any(), any());
+        assertThat(result.isNewMembership()).isFalse();
+        assertThat(result.project().membershipRole()).isEqualTo(MembershipRole.PLAYER);
+    }
+
+    @Test
+    void shouldKeepGameMasterRole_whenGameMasterOpensOwnLink() {
+        project.renewInviteToken(ACTIVE_TOKEN, ACTIVE_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.of(project));
+        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.of(gameMasterMembership));
+
+        InviteLinkJoinResult result = sut.joinProject(USER_ID, ACTIVE_TOKEN, NICK_NAME);
+
+        verify(membershipServiceMock, never()).createMembership(any(), any(), any(), any());
+        assertThat(result.isNewMembership()).isFalse();
+        assertThat(result.project().membershipRole()).isEqualTo(MembershipRole.GAME_MASTER);
+    }
+
+    @Test
+    void shouldThrowInvalidInviteLink_whenTokenIsUnknownOnJoin() {
+        when(projectRepositoryMock.findByInviteToken(ACTIVE_TOKEN)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.joinProject(USER_ID, ACTIVE_TOKEN, NICK_NAME))
+                .isInstanceOf(InvalidInviteLinkException.class);
+
+        verify(membershipServiceMock, never()).createMembership(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldThrowExpiredInviteLink_whenInviteLinkIsExpiredOnJoin() {
+        project.renewInviteToken(OLD_TOKEN, OLD_EXPIRES_AT);
+        when(projectRepositoryMock.findByInviteToken(OLD_TOKEN)).thenReturn(Optional.of(project));
+
+        assertThatThrownBy(() -> sut.joinProject(USER_ID, OLD_TOKEN, NICK_NAME))
+                .isInstanceOf(ExpiredInviteLinkException.class);
+
+        verify(membershipServiceMock, never()).createMembership(any(), any(), any(), any());
     }
 }
