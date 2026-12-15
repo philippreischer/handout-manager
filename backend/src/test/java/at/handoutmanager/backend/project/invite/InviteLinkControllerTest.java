@@ -3,6 +3,8 @@ package at.handoutmanager.backend.project.invite;
 import at.handoutmanager.backend.common.GlobalExceptionHandler;
 import at.handoutmanager.backend.common.ProjectAccessDeniedException;
 import at.handoutmanager.backend.common.ProjectNotFoundException;
+import at.handoutmanager.backend.membership.MembershipRole;
+import at.handoutmanager.backend.project.ProjectSummary;
 import at.handoutmanager.backend.security.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +13,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.http.MediaType;
 
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +41,14 @@ class InviteLinkControllerTest {
     private static final Instant EXPIRES_AT = Instant.parse("2026-12-13T17:00:00Z");
     private static final String INVITE_LINK_URL = "/api/projects/" + PROJECT_ID + "/invite-link";
     private static final String ACCESS_DENIED_TITLE = "Access denied";
+    private static final String PROJECT_NAME = "Curse of Strahd";
+    private static final String GAME_SYSTEM = "D&D 5e";
+    private static final String NICK_NAME = "Van Richten";
+    private static final String PREVIEW_URL = "/api/invite-links/" + TOKEN;
+    private static final String JOIN_URL = PREVIEW_URL + "/memberships";
+    private static final String JOIN_BODY = "{\"nickName\": \"" + NICK_NAME + "\"}";
+    private static final ProjectSummary JOINED_PROJECT =
+            new ProjectSummary(PROJECT_ID, PROJECT_NAME, GAME_SYSTEM, null, MembershipRole.PLAYER);
 
     @Autowired
     private MockMvc mockMvc;
@@ -183,6 +194,121 @@ class InviteLinkControllerTest {
         verifyNoInteractions(inviteLinkServiceMock);
     }
 
+    //getInvitePreview
+    @Test
+    void shouldReturnPreviewWithFieldsOnTheWire_whenInviteLinkIsActive() throws Exception {
+        when(inviteLinkServiceMock.getInvitePreview(USER_ID, TOKEN))
+                .thenReturn(new InvitePreviewSummary(PROJECT_ID, PROJECT_NAME, GAME_SYSTEM, false));
+
+        mockMvc.perform(get(PREVIEW_URL).with(authentication(authenticatedUser())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.projectId").value(PROJECT_ID))
+                .andExpect(jsonPath("$.projectName").value(PROJECT_NAME))
+                .andExpect(jsonPath("$.gameSystem").value(GAME_SYSTEM))
+                .andExpect(jsonPath("$.isMember").value(false));
+    }
+
+    @Test
+    void shouldReturn404_whenInviteLinkIsUnknownOnPreview() throws Exception {
+        when(inviteLinkServiceMock.getInvitePreview(USER_ID, TOKEN))
+                .thenThrow(new InvalidInviteLinkException("unknown token"));
+
+        mockMvc.perform(get(PREVIEW_URL).with(authentication(authenticatedUser())))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Invite link not valid"));
+    }
+
+    @Test
+    void shouldReturn410_whenInviteLinkIsExpiredOnPreview() throws Exception {
+        when(inviteLinkServiceMock.getInvitePreview(USER_ID, TOKEN))
+                .thenThrow(new ExpiredInviteLinkException("expired for project 2"));
+
+        mockMvc.perform(get(PREVIEW_URL).with(authentication(authenticatedUser())))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.title").value("Invite link expired"));
+    }
+
+    @Test
+    void shouldReturn401_whenNoTokenIsSentForPreview() throws Exception {
+        mockMvc.perform(get(PREVIEW_URL))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(inviteLinkServiceMock);
+    }
+
+    //joinProject
+    @Test
+    void shouldReturn201_whenUserJoinsAsNewMember() throws Exception {
+        when(inviteLinkServiceMock.joinProject(USER_ID, TOKEN, NICK_NAME))
+                .thenReturn(new InviteLinkJoinResult(JOINED_PROJECT, true));
+
+        mockMvc.perform(post(JOIN_URL).with(authentication(authenticatedUser()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JOIN_BODY))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(PROJECT_ID))
+                .andExpect(jsonPath("$.name").value(PROJECT_NAME))
+                .andExpect(jsonPath("$.membershipRole").value("PLAYER"));
+    }
+
+    @Test
+    void shouldReturn200_whenUserIsAlreadyMemberOnJoin() throws Exception {
+        when(inviteLinkServiceMock.joinProject(USER_ID, TOKEN, NICK_NAME))
+                .thenReturn(new InviteLinkJoinResult(JOINED_PROJECT, false));
+
+        mockMvc.perform(post(JOIN_URL).with(authentication(authenticatedUser()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JOIN_BODY))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(PROJECT_ID));
+    }
+
+    @Test
+    void shouldReturn404_whenInviteLinkIsUnknownOnJoin() throws Exception {
+        when(inviteLinkServiceMock.joinProject(USER_ID, TOKEN, NICK_NAME))
+                .thenThrow(new InvalidInviteLinkException("unknown token"));
+
+        mockMvc.perform(post(JOIN_URL).with(authentication(authenticatedUser()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JOIN_BODY))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.title").value("Invite link not valid"));
+    }
+
+    @Test
+    void shouldReturn410_whenInviteLinkIsExpiredOnJoin() throws Exception {
+        when(inviteLinkServiceMock.joinProject(USER_ID, TOKEN, NICK_NAME))
+                .thenThrow(new ExpiredInviteLinkException("expired for project 2"));
+
+        mockMvc.perform(post(JOIN_URL).with(authentication(authenticatedUser()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JOIN_BODY))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.title").value("Invite link expired"));
+    }
+
+    @Test
+    void shouldReturn400_whenNickNameIsTooLongOnJoin() throws Exception {
+        String tooLongBody = "{\"nickName\": \"" + "a".repeat(256) + "\"}";
+
+        mockMvc.perform(post(JOIN_URL).with(authentication(authenticatedUser()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(tooLongBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.nickName").value("Nickname must not exceed 255 characters"));
+
+        verifyNoInteractions(inviteLinkServiceMock);
+    }
+
+    @Test
+    void shouldReturn401_whenNoTokenIsSentForJoin() throws Exception {
+        mockMvc.perform(post(JOIN_URL)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(JOIN_BODY))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(inviteLinkServiceMock);
+    }
     private UsernamePasswordAuthenticationToken authenticatedUser() {
         return new UsernamePasswordAuthenticationToken(USER_ID, null, List.of());
     }
