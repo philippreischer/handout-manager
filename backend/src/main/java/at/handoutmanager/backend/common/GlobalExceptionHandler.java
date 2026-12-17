@@ -161,4 +161,22 @@ public class GlobalExceptionHandler {
         problem.setTitle("Invite link expired");
         return problem;
     }
+
+    @ExceptionHandler(MembershipNotFoundException.class)
+    public ProblemDetail handleMembershipNotFound(MembershipNotFoundException e){
+        log.warn("Membership not found: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problem.setTitle("Membership not found");
+        return problem;
+    }
+
+    @ExceptionHandler(GameMasterMembershipException.class)
+    public ProblemDetail handleGameMasterMembership(GameMasterMembershipException e){
+        log.warn("Game master membership conflict: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problem.setTitle("Game master membership cannot be removed");
+        return problem;
+    }
 }
