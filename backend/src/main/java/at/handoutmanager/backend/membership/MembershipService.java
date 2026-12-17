@@ -1,10 +1,11 @@
 package at.handoutmanager.backend.membership;
 
-import at.handoutmanager.backend.common.ProjectAccessDeniedException;
-import at.handoutmanager.backend.common.ProjectNotFoundException;
-import at.handoutmanager.backend.common.StringUtil;
+import at.handoutmanager.backend.common.*;
 import at.handoutmanager.backend.user.User;
 import at.handoutmanager.backend.user.UserRepository;
+import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.text.Collator;
@@ -14,6 +15,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class MembershipService {
+
+    private static final Logger log = LoggerFactory.getLogger(MembershipService.class);
 
     private final MembershipRepository membershipRepository;
     private final UserRepository userRepository;
@@ -77,6 +80,32 @@ public class MembershipService {
     public void requireGameMaster(Membership membership){
         if (membership.getMembershipRole() != MembershipRole.GAME_MASTER){
             throw new ProjectAccessDeniedException(
+                    "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
+        }
+    }
+
+    @Transactional
+    public void removeMembership(Long userId, Long projectId, Long membershipId){
+        Membership callerMembership = findMembershipOrThrow(userId, projectId);
+        requireGameMaster(callerMembership);
+
+        Membership membership = findMembershipByIdAndProjectIdOrThrow(membershipId, projectId);
+        requireNotGameMaster(membership);
+        membershipRepository.delete(membership);
+
+        log.info("Membership {} removed from project {} by user {}", membershipId, projectId, userId);
+    }
+
+    private Membership findMembershipByIdAndProjectIdOrThrow(Long membershipId, Long projectId){
+        return membershipRepository.findByIdAndProjectId(membershipId, projectId)
+                .orElseThrow(()-> new MembershipNotFoundException(
+                        "Membership with membershipId: " + membershipId +
+                                " does not exist or does not belong to project, projectId: " + projectId));
+    }
+
+    private void requireNotGameMaster(Membership membership) {
+        if (membership.getMembershipRole() == MembershipRole.GAME_MASTER) {
+            throw new GameMasterMembershipException(
                     "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
         }
     }

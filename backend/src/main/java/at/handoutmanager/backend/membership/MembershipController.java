@@ -2,10 +2,7 @@ package at.handoutmanager.backend.membership;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
@@ -26,5 +23,13 @@ public class MembershipController {
                 .map(MembershipResponseDTO::from)
                 .toList();
         return ResponseEntity.ok(memberships);
+    }
+
+    @DeleteMapping("/{projectId}/memberships/{membershipId}")
+    public ResponseEntity<Void> removeMembership(@AuthenticationPrincipal Long userId,
+                                                 @PathVariable Long projectId,
+                                                 @PathVariable Long membershipId){
+        membershipService.removeMembership(userId, projectId, membershipId);
+        return ResponseEntity.noContent().build();
     }
 }
