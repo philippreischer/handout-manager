@@ -12,6 +12,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import at.handoutmanager.backend.common.GameMasterMembershipException;
+import at.handoutmanager.backend.common.MembershipNotFoundException;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -29,6 +31,7 @@ class MembershipServiceTest {
 
     private static final Long USER_ID = 1L;
     private static final Long PROJECT_ID = 2L;
+    private static final Long MEMBERSHIP_ID = 3L;
     private static final String NICK_NAME = "Strahd von Zarovich";
     private static final String BLANK_NICK_NAME = "   ";
     private static final String NICK_NAME_WITH_SURROUNDING_SPACES = "  Strahd von Zarovich  ";
@@ -216,6 +219,62 @@ class MembershipServiceTest {
 
         verify(userRepositoryMock, times(1)).findAllById(any());
         verify(userRepositoryMock, never()).findById(any());
+    }
+
+    //removeMembership
+    @Test
+    void shouldDeleteMembership_whenGameMasterRemovesPlayer() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+
+        sut.removeMembership(USER_ID, PROJECT_ID, MEMBERSHIP_ID);
+
+        verify(membershipRepositoryMock).delete(bertMembership);
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenCallerIsNotMemberOnRemove() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.removeMembership(USER_ID, PROJECT_ID, MEMBERSHIP_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).findByIdAndProjectId(any(), any());
+        verify(membershipRepositoryMock, never()).delete(any());
+    }
+
+    @Test
+    void shouldThrowAccessDenied_whenCallerIsPlayerOnRemove() {
+        Membership callerAsPlayer = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.PLAYER);
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(callerAsPlayer));
+
+        assertThatThrownBy(() -> sut.removeMembership(USER_ID, PROJECT_ID, MEMBERSHIP_ID))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+
+        verify(membershipRepositoryMock, never()).findByIdAndProjectId(any(), any());
+        verify(membershipRepositoryMock, never()).delete(any());
+    }
+
+    @Test
+    void shouldThrowMembershipNotFound_whenMembershipIsNotInProject() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.removeMembership(USER_ID, PROJECT_ID, MEMBERSHIP_ID))
+                .isInstanceOf(MembershipNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).delete(any());
+    }
+
+    @Test
+    void shouldThrowGameMasterMembership_whenTargetIsGameMaster() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+
+        assertThatThrownBy(() -> sut.removeMembership(USER_ID, PROJECT_ID, MEMBERSHIP_ID))
+                .isInstanceOf(GameMasterMembershipException.class);
+
+        verify(membershipRepositoryMock, never()).delete(any());
     }
 
     private User userWithId(Long id, String userName) {
