@@ -277,6 +277,36 @@ class MembershipServiceTest {
         verify(membershipRepositoryMock, never()).delete(any());
     }
 
+    //leaveProject
+    @Test
+    void shouldDeleteMembership_whenPlayerLeavesProject() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(BERT_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+
+        sut.leaveProject(BERT_ID, PROJECT_ID);
+
+        verify(membershipRepositoryMock).delete(bertMembership);
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMemberOnLeave() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.leaveProject(USER_ID, PROJECT_ID))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).delete(any());
+    }
+
+    @Test
+    void shouldThrowGameMasterMembership_whenGameMasterLeaves() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+
+        assertThatThrownBy(() -> sut.leaveProject(USER_ID, PROJECT_ID))
+                .isInstanceOf(GameMasterMembershipException.class);
+
+        verify(membershipRepositoryMock, never()).delete(any());
+    }
+
     private User userWithId(Long id, String userName) {
         User user = new User(userName.toLowerCase() + "@example.com","hash", userName);
         ReflectionTestUtils.setField(user, "id", id);
