@@ -26,14 +26,6 @@ public class MembershipService {
         this.userRepository = userRepository;
     }
 
-    public Membership createMembership(Long userId, Long projectId,
-                                       String nickName, MembershipRole membershipRole){
-        String normalizedNickName = StringUtil.blankToNull(nickName);
-        Membership membership = new Membership(userId, projectId, normalizedNickName, membershipRole);
-
-        return membershipRepository.save(membership);
-    }
-
     public List<MembershipSummary> getMembershipsForProject(Long userId, Long projectId){
         findMembershipOrThrow(userId, projectId);
 
@@ -63,6 +55,35 @@ public class MembershipService {
                 .toList();
     }
 
+    @Transactional
+    public void removeMembership(Long userId, Long projectId, Long membershipId){
+        Membership callerMembership = findMembershipOrThrow(userId, projectId);
+        requireGameMaster(callerMembership);
+
+        Membership membership = findMembershipByIdAndProjectIdOrThrow(membershipId, projectId);
+        requireNotGameMaster(membership);
+        membershipRepository.delete(membership);
+
+        log.info("Membership {} removed from project {} by user {}", membershipId, projectId, userId);
+    }
+
+    @Transactional
+    public void leaveProject(Long userId, Long projectId){
+        Membership membership = findMembershipOrThrow(userId, projectId);
+
+        requireNotGameMaster(membership);
+        membershipRepository.delete(membership);
+        log.info("User {} left project {}", userId, projectId);
+    }
+
+    public Membership createMembership(Long userId, Long projectId,
+                                       String nickName, MembershipRole membershipRole){
+        String normalizedNickName = StringUtil.blankToNull(nickName);
+        Membership membership = new Membership(userId, projectId, normalizedNickName, membershipRole);
+
+        return membershipRepository.save(membership);
+    }
+
     public List<Membership> getMembershipsByUserId(Long userId){
         return membershipRepository.findByUserId(userId);
     }
@@ -84,16 +105,11 @@ public class MembershipService {
         }
     }
 
-    @Transactional
-    public void removeMembership(Long userId, Long projectId, Long membershipId){
-        Membership callerMembership = findMembershipOrThrow(userId, projectId);
-        requireGameMaster(callerMembership);
-
-        Membership membership = findMembershipByIdAndProjectIdOrThrow(membershipId, projectId);
-        requireNotGameMaster(membership);
-        membershipRepository.delete(membership);
-
-        log.info("Membership {} removed from project {} by user {}", membershipId, projectId, userId);
+    private void requireNotGameMaster(Membership membership) {
+        if (membership.getMembershipRole() == MembershipRole.GAME_MASTER) {
+            throw new GameMasterMembershipException(
+                    "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
+        }
     }
 
     private Membership findMembershipByIdAndProjectIdOrThrow(Long membershipId, Long projectId){
@@ -101,13 +117,6 @@ public class MembershipService {
                 .orElseThrow(()-> new MembershipNotFoundException(
                         "Membership with membershipId: " + membershipId +
                                 " does not exist or does not belong to project, projectId: " + projectId));
-    }
-
-    private void requireNotGameMaster(Membership membership) {
-        if (membership.getMembershipRole() == MembershipRole.GAME_MASTER) {
-            throw new GameMasterMembershipException(
-                    "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
-        }
     }
 
     private String displayName(MembershipSummary summary) {

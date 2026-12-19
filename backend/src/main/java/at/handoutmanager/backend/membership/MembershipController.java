@@ -32,4 +32,11 @@ public class MembershipController {
         membershipService.removeMembership(userId, projectId, membershipId);
         return ResponseEntity.noContent().build();
     }
+
+    @DeleteMapping("/{projectId}/memberships/me")
+    public ResponseEntity<Void> leaveProject(@AuthenticationPrincipal Long userId,
+                                                 @PathVariable Long projectId){
+        membershipService.leaveProject(userId, projectId);
+        return ResponseEntity.noContent().build();
+    }
 }
