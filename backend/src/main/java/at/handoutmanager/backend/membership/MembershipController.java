@@ -1,5 +1,7 @@
 package at.handoutmanager.backend.membership;
 
+import at.handoutmanager.backend.project.ProjectResponseDTO;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -23,6 +25,15 @@ public class MembershipController {
                 .map(MembershipResponseDTO::from)
                 .toList();
         return ResponseEntity.ok(memberships);
+    }
+
+    @PatchMapping("/{projectId}/memberships/{membershipId}/nickname")
+    public ResponseEntity<MembershipResponseDTO> updateMemberNickName(@AuthenticationPrincipal Long userId,
+                                                                      @PathVariable Long projectId,
+                                                                      @PathVariable Long membershipId,
+                                                                      @Valid @RequestBody MembershipNickNameRequestDTO request){
+        MembershipSummary summary = membershipService.updateMemberNickName(userId, projectId, membershipId, request.nickName());
+        return ResponseEntity.ok(MembershipResponseDTO.from(summary));
     }
 
     @DeleteMapping("/{projectId}/memberships/{membershipId}")

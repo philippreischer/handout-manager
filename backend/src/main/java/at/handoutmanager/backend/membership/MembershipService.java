@@ -2,6 +2,7 @@ package at.handoutmanager.backend.membership;
 
 import at.handoutmanager.backend.common.*;
 import at.handoutmanager.backend.user.User;
+import at.handoutmanager.backend.user.UserNotFoundException;
 import at.handoutmanager.backend.user.UserRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.slf4j.Logger;
@@ -54,6 +55,28 @@ public class MembershipService {
                         .thenComparing(this::displayName, collator))
                 .toList();
     }
+
+    @Transactional
+    public MembershipSummary updateMemberNickName(Long userId, Long projectId,
+                                                  Long membershipId, String nickName){
+        Membership callerMembership = findMembershipOrThrow(userId, projectId);
+        requireGameMaster(callerMembership);
+
+        Membership membership = findMembershipByIdAndProjectIdOrThrow(membershipId, projectId);
+        User user = findUserByIdOrThrow(membership.getUserId());
+
+        String normalizedNickName = StringUtil.blankToNull(nickName);
+        membership.setNickName(normalizedNickName);
+
+        boolean isCurrentUser = userId.equals(membership.getUserId());
+
+        Membership updatedMembership = membershipRepository.save(membership);
+
+        log.info("Nickname of membership {} changed in project {} by user {}", membershipId, projectId, userId);
+
+        return MembershipSummary.of(updatedMembership, user, isCurrentUser);
+    }
+
 
     @Transactional
     public void removeMembership(Long userId, Long projectId, Long membershipId){
@@ -117,6 +140,11 @@ public class MembershipService {
                 .orElseThrow(()-> new MembershipNotFoundException(
                         "Membership with membershipId: " + membershipId +
                                 " does not exist or does not belong to project, projectId: " + projectId));
+    }
+
+    private User findUserByIdOrThrow(Long userId){
+        return userRepository.findById(userId)
+                .orElseThrow(()-> new UserNotFoundException(userId));
     }
 
     private String displayName(MembershipSummary summary) {
