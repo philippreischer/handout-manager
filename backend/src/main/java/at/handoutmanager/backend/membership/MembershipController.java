@@ -36,6 +36,14 @@ public class MembershipController {
         return ResponseEntity.ok(MembershipResponseDTO.from(summary));
     }
 
+    @PatchMapping("/{projectId}/memberships/me/nickname")
+    public ResponseEntity<MembershipResponseDTO> updateOwnNickName(@AuthenticationPrincipal Long userId,
+                                                                      @PathVariable Long projectId,
+                                                                      @Valid @RequestBody MembershipNickNameRequestDTO request){
+        MembershipSummary summary = membershipService.updateOwnNickName(userId, projectId, request.nickName());
+        return ResponseEntity.ok(MembershipResponseDTO.from(summary));
+    }
+
     @DeleteMapping("/{projectId}/memberships/{membershipId}")
     public ResponseEntity<Void> removeMembership(@AuthenticationPrincipal Long userId,
                                                  @PathVariable Long projectId,

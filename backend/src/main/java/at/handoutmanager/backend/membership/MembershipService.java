@@ -77,6 +77,22 @@ public class MembershipService {
         return MembershipSummary.of(updatedMembership, user, isCurrentUser);
     }
 
+    @Transactional
+    public MembershipSummary updateOwnNickName(Long userId, Long projectId, String nickName){
+        Membership membership = findMembershipOrThrow(userId, projectId);
+
+        User user = findUserByIdOrThrow(userId);
+
+        String normalizedNickName = StringUtil.blankToNull(nickName);
+        membership.setNickName(normalizedNickName);
+
+        Membership updatedMembership = membershipRepository.save(membership);
+
+        log.info("User {} changed own nickname in project {}", userId, projectId);
+
+        return MembershipSummary.of(updatedMembership, user, true);
+    }
+
 
     @Transactional
     public void removeMembership(Long userId, Long projectId, Long membershipId){
