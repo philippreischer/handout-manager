@@ -1,6 +1,15 @@
 # handout-manager — Projektplanung
 
-**Stand: MVP-Schritt 2 (Projekte) vollständig, inklusive Spielsystem und Beschreibung (`feature/project-details`) und Integrationstests (`chore/project-integration-tests`). MVP-Schritt 1 (Auth) vollständig — inklusive Benutzerverwaltung und Passwort-Reset, Backend und Frontend durchgestochen. CI läuft. Lernprojekt (Fullstack).**
+**Stand: MVP-Schritt 3 (Mitglieder) im Backend vollständig (`feature/membership-backend`), Frontend folgt. MVP-Schritt 2 (Projekte) vollständig, inklusive Spielsystem und Beschreibung (`feature/project-details`) und Integrationstests (`chore/project-integration-tests`). MVP-Schritt 1 (Auth) vollständig — inklusive Benutzerverwaltung und Passwort-Reset, Backend und Frontend durchgestochen. CI läuft. Lernprojekt (Fullstack).**
+
+**MVP-Schritt 3, Backend:** Zehn Endpunkte für Einladungslink und Mitglieder. Der Spielleiter
+erzeugt, liest und schaltet einen Link ab (ein Link pro Projekt, 7 Tage gültig, Flyway V11);
+jeder Angemeldete sieht damit eine Vorschau und tritt als `PLAYER` bei. Alle Mitglieder sehen die
+Liste, der Spielleiter entfernt Spieler, Spieler verlassen das Projekt, Nicknames ändert der
+Spielleiter bei allen und jeder bei sich. Die Zugriffsprüfung ist dafür vom `ProjectService` in
+den `MembershipService` gewandert. Abweichend vom Plan: 409 statt 403, wenn der Spielleiter sich
+entfernen oder gehen will, und die Vorschau ohne Spielleiter-Namen. 104 neue Unit- und
+Web-Layer-Tests. Details in Abschnitt 8, „Mitglieder und Einladungslink“.
 
 **Integrationstests für Projekte:** Vier Klassen gegen eine echte Datenbank mit zwei echten
 Benutzern: die ganze Projekt-Strecke, der Zugriff (fremd und unbekannt identisch, ein Spieler
@@ -27,7 +36,7 @@ Kontolöschen löscht vorher die Projekte, in denen der Benutzer Spielleiter ist
 `ON DELETE CASCADE` an fünf Fremdschlüsseln. 38 neue Unit- und Web-Layer-Tests; die Integrationstests kamen in einem eigenen
 Branch danach. Details in Abschnitt 8, „Projekte“.
 
-Umgesetzt: Spring-Boot-Projekt, PostgreSQL via docker-compose, Flyway V1–V10, alle Entities und
+Umgesetzt: Spring-Boot-Projekt, PostgreSQL via docker-compose, Flyway V1–V11, alle Entities und
 Repositories, JPA-Auditing. Auth-Strecke vollständig: Registrierung, Login, Refresh mit
 Rotation, Logout, JWT-Filter, einheitliches Fehlerformat (`ProblemDetail`), profilabhängige
 Cookie- und CORS-Konfiguration. Benutzerverwaltung: Profil lesen, Benutzername und Passwort
@@ -44,8 +53,9 @@ Einstellungen, 44 Vitest-Tests auf Unit- und Komponenten-Ebene.
 Im Browser nachgewiesen: CORS, HttpOnly-Cookie, SameSite, Rotation ohne Diebstahlwarnung,
 Passwortwechsel mit anschließend gültigem Refresh, vollständige Reset-Strecke über Mailtrap.
 GitHub Actions baut und testet Backend und Frontend bei jedem Pull Request.
-Als Nächstes: MVP-Schritt 3 — Spieler per Einladungslink ins Projekt holen, Mitgliederliste,
-Entfernen, Verlassen, Nickname ändern. Geplant in Abschnitt 9, „MVP-Schritt 3 (geplant)“.
+Als Nächstes: MVP-Schritt 3 im Frontend (`feature/membership-frontend`) — Einstellungsabschnitt
+für den Link, Beitrittsseite, Mitgliederliste, Weiterleitung nach dem Login. Geplant in
+Abschnitt 9, „MVP-Schritt 3 (geplant)“.
 
 Diese Datei bündelt den gesamten Planungsstand als Kontext für spätere Arbeitssitzungen. Ergänzend: `naming-conventions.md` (Namenskonventionen).
 
@@ -1589,6 +1599,191 @@ Resource-Feature (siehe „Vertagte Tests“).
 
 ---
 
+### Mitglieder und Einladungslink (`feature/membership-backend`, MVP-Schritt 3)
+
+Zehn Endpunkte, gebaut in der Reihenfolge der Tabelle. Jeder Endpunkt bekam seinen eigenen
+Commit samt Postman-Prüfung, die Tests folgten paarweise in eigenen Commits.
+
+| Methode | Pfad | Erfolg | Wer darf |
+|---|---|---|---|
+| `GET` | `/api/projects/{projectId}/memberships` | 200, Liste mit `id`, `userName`, `nickName`, `membershipRole`, `isCurrentUser` | jedes Mitglied |
+| `POST` | `/api/projects/{projectId}/invite-link` | 201 mit `token` und `expiresAt`, ersetzt den alten Link | Spielleiter |
+| `GET` | `/api/projects/{projectId}/invite-link` | 200, beide Felder `null` ohne gültigen Link | Spielleiter |
+| `DELETE` | `/api/projects/{projectId}/invite-link` | 204, auch ohne Link | Spielleiter |
+| `GET` | `/api/invite-links/{token}` | 200, Vorschau mit `projectId`, `projectName`, `gameSystem`, `isMember` | jeder Angemeldete |
+| `POST` | `/api/invite-links/{token}/memberships` | 201 mit `ProjectResponseDTO` als `PLAYER`; schon Mitglied: 200 mit der bestehenden Rolle | jeder Angemeldete |
+| `DELETE` | `/api/projects/{projectId}/memberships/{membershipId}` | 204 | Spielleiter, Ziel nicht der Spielleiter |
+| `DELETE` | `/api/projects/{projectId}/memberships/me` | 204 | nur Spieler |
+| `PATCH` | `/api/projects/{projectId}/memberships/{membershipId}/nickname` | 200 mit dem Eintrag | Spielleiter, jedes Ziel |
+| `PATCH` | `/api/projects/{projectId}/memberships/me/nickname` | 200 mit dem Eintrag | jedes Mitglied |
+
+**Fehlerfälle, alle mit festem Titel und ohne `detail`:**
+
+| Fall | Status | Titel |
+|---|---|---|
+| Nicht Mitglied oder Projekt unbekannt | 404 | `Project not found` |
+| Mitglied ohne Spielleiter-Rolle | 403 | `Access denied` |
+| Ziel-Membership fehlt oder gehört zu einem anderen Projekt | 404 | `Membership not found` |
+| Spielleiter soll entfernt werden oder will gehen | 409 | `Game master membership cannot be removed` |
+| Link unbekannt oder abgeschaltet | 404 | `Invite link not valid` |
+| Link abgelaufen | 410 | `Invite link expired` |
+| Nickname länger als 255 Zeichen | 400 | Feldfehler unter `errors.nickName` |
+| Ohne Token | 401 | – |
+
+#### Abweichungen vom Plan
+
+- **409 statt 403, wenn der Spielleiter sich entfernen oder das Projekt verlassen will.** 403
+  hieße „dir fehlt die Rolle“, er ist aber Spielleiter. Die Anfrage kollidiert mit dem Zustand:
+  Ein Projekt braucht seinen Spielleiter. Ohne diese Prüfung hätte sich der Spielleiter über seine
+  eigene Membership-ID selbst entfernen können — das Projekt wäre danach von niemandem mehr zu
+  verwalten oder zu löschen gewesen. Die Prüfung heißt `requireNotGameMaster` und wird von beiden
+  Endpunkten genutzt.
+- **Die Vorschau zeigt keinen Spielleiter-Namen.** Dafür hätte es eine öffentliche Methode
+  gebraucht, die zu einer Projekt-ID Benutzerdaten liefert, ohne den Aufrufer zu prüfen (der Token
+  ist hier der Zugang, nicht die Membership). Das widerspricht der IDOR-Regel unten. Projektname
+  und Spielsystem genügen, um zu erkennen, wohin der Link führt.
+- **Packages entschieden:** Der Link liegt in `project.invite`, die Mitglieder in `membership`.
+  Der Link hängt an der Tabelle `project` und gehört fachlich zum Projekt; ein Unterpackage hält
+  `project` trotzdem übersichtlich.
+
+#### Refactor: Zugriffsprüfung im `MembershipService`
+
+Bis Schritt 2 lagen `findMembershipOrThrow` (404) und `requireGameMaster` (403) privat im
+`ProjectService`. In Schritt 3 brauchen sie auch `MembershipService` und `InviteLinkService`. Der
+`MembershipService` kann den `ProjectService` nicht aufrufen: `project` hängt schon von
+`membership` ab, die Gegenrichtung wäre ein Kreis. Deshalb liegen beide Prüfungen jetzt öffentlich
+im `MembershipService`, und `ProjectNotFoundException` und `ProjectAccessDeniedException` sind nach
+`common` gewandert. Abhängigkeitsrichtung: `project` → `membership` → `common`.
+
+Öffentlich ist hier unbedenklich: `findMembershipOrThrow(userId, projectId)` liefert nur die
+Membership des Aufrufers selbst. Der `ProjectServiceTest` stubbt die beiden Prüfungen seitdem
+(`when(…findMembershipOrThrow…)`, `doThrow(…).when(…).requireGameMaster(…)`), statt das
+Repository dahinter zu kennen.
+
+#### IDOR: keine ungeschützten öffentlichen Methoden
+
+- **Keine öffentliche Methode liefert Daten per ID, ohne den Aufrufer zu prüfen.** Ein
+  `getMembershipsByProjectId` gab es kurz und wurde wieder entfernt — jeder andere Service hätte
+  darüber die Mitglieder eines beliebigen Projekts lesen können. An seine Stelle trat
+  `getMembershipsForProject(userId, projectId)` mit der Prüfung darin.
+- **`findProjectOrThrow` steht bewusst zweimal da**, privat im `ProjectService` und im
+  `InviteLinkService`. Eine öffentliche Fassung wäre genau so eine ungeprüfte Methode. Sicherheit
+  geht vor Doppelung vermeiden.
+- **Das Ziel wird über `findByIdAndProjectId` gesucht**, nicht über `findById`. Die
+  Membership-ID allein reicht nicht: Ein Spielleiter aus Projekt A könnte sonst über die URL von
+  Projekt A eine Membership aus Projekt B entfernen oder umbenennen. Gehört die ID zu einem
+  anderen Projekt, gibt es 404 `Membership not found`.
+- **Fehlt der Aufrufer, ist das Projekt nicht gefunden; fehlt das Ziel, die Membership.** Aus
+  Sicht des Aufrufers existiert ein Projekt, in dem er nicht Mitglied ist, nicht. Die
+  `MembershipNotFoundException` kann nur bekommen, wer die Zugriffsprüfung schon bestanden hat.
+
+#### Der Einladungslink — Flyway V11
+
+```sql
+ALTER TABLE project
+    ADD COLUMN invite_token VARCHAR(43),
+    ADD COLUMN invite_token_expires_at TIMESTAMP WITH TIME ZONE,
+    ADD CONSTRAINT uq_project_invite_token UNIQUE (invite_token),
+    ADD CONSTRAINT ck_project_invite_link CHECK
+    ((invite_token IS NOT NULL) = (invite_token_expires_at IS NOT NULL));
+```
+
+- **43 Zeichen** ist genau die Länge von `SecureTokenUtil.createRawToken()` (Base64URL ohne
+  Padding). Der CHECK vergleicht zwei Wahrheitswerte: beide gesetzt oder beide leer.
+- **Die Entity ändert den Link nur über sprechende Methoden:** `renewInviteToken(token,
+  expiresAt)`, `clearInviteToken()` und `hasActiveInviteToken(now)`. Die Zeit kommt als Parameter
+  herein, damit der Test mit festen Zeitpunkten arbeitet statt mit `Instant.now()`.
+- **Laufzeit über `InviteLinkProperties`**, Standard `Duration.ofDays(7)` direkt am Feld, in
+  `application.properties` als `handout-manager.invite-link.ttl=7d`. Ohne `@Validated`, weil es
+  keine Bedingung zu prüfen gibt: Ein fehlender Wert fällt auf den Standard zurück.
+- **`GET` räumt einen abgelaufenen Link nicht weg.** Er liefert `token` und `expiresAt` als `null`,
+  die Spalten bleiben stehen, bis der Spielleiter erneuert oder abschaltet. Ein `GET` hat keine
+  Nebenwirkung, und nur weil der Token noch da ist, kann der Beitritt 410 von 404 unterscheiden.
+- **Vorschau und Beitritt prüfen den Token über dieselbe private Methode**
+  (`findProjectByActiveInviteTokenOrThrow`): unbekannt oder abgeschaltet → 404, abgelaufen → 410.
+  Die Unterscheidung verrät nichts, weil Tokens zufällig sind.
+- **Geloggt werden nur IDs**, erst nach dem `save`. Nie der Token — er ist im Klartext gespeichert,
+  das Log soll ihn nicht ein zweites Mal enthalten. Nie der Nickname — freier Text im Log ist eine
+  Einfallstür für gefälschte Log-Zeilen (*Log Injection*).
+
+#### Vorschau und Beitritt
+
+- **Die Vorschau prüft keine Membership.** Der Token ist der Zugang; wer ihn hat, darf sehen,
+  wohin er führt. `isMember` sagt dem Frontend, ob es gleich ins Projekt weiterleiten kann.
+- **Schon Mitglied: 200 mit der bestehenden Rolle**, auch für den Spielleiter, der seinen eigenen
+  Link testet. Kein Fehler, keine zweite Zeile, keine Log-Zeile. Neu: 201 als `PLAYER`. Der Service
+  gibt dafür `InviteLinkJoinResult(project, isNewMembership)` zurück, der Controller wählt daraus
+  den Status.
+- **Bekannte Einschränkung: Doppelklick beim Beitreten.** Zwei gleichzeitige Anfragen finden beide
+  keine Membership, die zweite scheitert am UNIQUE auf `(user_id, project_id)` mit einer 500. Es
+  entsteht nichts Doppeltes, nur der Statuscode ist falsch. Akzeptiert; das Frontend soll den
+  Button während der Anfrage sperren.
+
+#### Mitgliederliste
+
+- **Zwei Abfragen, egal wie viele Mitglieder:** `findByProjectId`, dann die Benutzer mit **einem**
+  `findAllById` und Zuordnung über eine Map. Damit ist der N+1-Punkt aus Schritt 2 erledigt.
+- **Sortiert wird im Backend nach derselben Regel, nach der das Frontend anzeigt:** Spielleiter
+  zuerst, dann nach Anzeigename — Nickname, ohne Nickname der Benutzername. Nach dem Benutzernamen
+  zu sortieren, aber den Nickname anzuzeigen, sähe in der Oberfläche unsortiert aus.
+- **Spielleiter zuerst über `!= GAME_MASTER`**, nicht über die Reihenfolge im Enum. Eine später
+  ergänzte Rolle verschiebt sonst stillschweigend die Sortierung.
+- **`Collator.getInstance(Locale.GERMAN)`** statt `String.compareTo`: Umlaute stehen bei ihrem
+  Grundbuchstaben („Ärni“ vor „Bert“, nicht hinter „Zora“), Groß- und Kleinschreibung spielt keine
+  Rolle.
+
+#### Entfernen, Verlassen, Nickname
+
+- **Entfernen:** Aufrufer ist Mitglied (404), ist Spielleiter (403), Ziel liegt im Projekt (404),
+  Ziel ist nicht der Spielleiter (409), dann `delete`.
+- **Verlassen:** Mitglied (404), nicht der Spielleiter (409), dann `delete`. Wiederbeitritt über
+  einen gültigen Link bleibt möglich.
+- **Nickname:** Der Spielleiter ändert jeden, auch sich selbst; jedes Mitglied ändert den eigenen.
+  „Leer wird `null`“ läuft beim Anlegen und beim Ändern über `StringUtil.blankToNull` — sonst
+  gälte beim Ändern eine andere Regel als beim Anlegen.
+- **Beide Nickname-Endpunkte geben 200 mit dem Eintrag zurück**, nicht 204. Erwogen war 204, weil
+  das Frontend den neuen Nickname ohnehin kennt. Entschieden für die Konsistenz: `PATCH …/name`
+  gibt die geänderte Ressource zurück, also tun es alle `PATCH`-Endpunkte. Der Service lädt dafür
+  den Benutzer zur Membership. Fehlt er, wirft `findUserByIdOrThrow` die bestehende
+  `UserNotFoundException` (404 „Not found“) — ein Datenfehler, den der Fremdschlüssel praktisch
+  verhindert.
+- **`isCurrentUser`** kommt über `userId.equals(membership.getUserId())` zustande, nie fest
+  eingetragen. Bei `/me` ist es immer `true`; beim Spielleiter-Endpunkt `true`, wenn er seinen
+  eigenen Eintrag ändert. `equals` statt `==`, weil `Long` ein Objekt ist und `==` jenseits von 127
+  Referenzen vergleicht.
+
+#### Was die Tests absichern
+
+- **`MembershipServiceTest`** (31, davon 27 neu): Zugriffsprüfung (404, 403); Liste mit
+  Spielleiter zuerst und Sortierung nach Anzeigename samt Umlaut; Entfernen und Verlassen je mit
+  Erfolg, 404, 403 und 409, bei jedem Fehler ohne `delete` — und bei 404 und 403 wird das Ziel gar
+  nicht erst gesucht; beide Nickname-Wege mit gespeichertem Wert, Leerraum als `null` und
+  `isCurrentUser`.
+- **`InviteLinkServiceTest`** (26): Erzeugen, Abrufen, Abschalten, Vorschau, Beitritt — jeweils
+  mit Erfolg und allen Fehlerfällen; die Laufzeit kommt aus den Properties; ein abgelaufener Link
+  liefert beim Abrufen `null`, bei Vorschau und Beitritt 410; ein bestehendes Mitglied behält seine
+  Rolle, und es wird keine zweite Membership angelegt.
+- **`ProjectTest`** (5): `hasActiveInviteToken` mit festen Zeitpunkten.
+- **`InviteLinkControllerTest`** (23) und **`MembershipControllerTest`** (23): Statuscodes je
+  Endpunkt, Felder auf dem Draht, 404/403/409/410 mit festem Titel, 400 mit Meldungstext, 400 und
+  401 erreichen den Service nicht; `/me` landet beim richtigen Endpunkt und nicht bei
+  `{membershipId}`.
+
+**Testwerte, die einen falschen Code sichtbar machen.** Der Spielleiter heißt „Zora“ und steht
+alphabetisch zuletzt — steht er trotzdem vorn, sortiert der Code nach Rolle. Ein Spieler trägt einen
+Nickname, der anders sortiert als sein Benutzername. „Ärni“ prüft den `Collator`. `USER_ID`,
+`PROJECT_ID` und `MEMBERSHIP_ID` sind 1, 2 und 3: Drei `Long` hintereinander lassen sich vertauschen,
+ohne dass der Compiler es merkt, und bei gleichen Werten bliebe das unentdeckt. Ein Nickname-Test
+mit Zoras eigener Membership belegt `isCurrentUser: true` — ein fest eingetragenes `false` stand in
+der ersten Fassung tatsächlich im Code.
+
+**Postman:** Ordner „Memberships“ und „Invite links“. Ein Post-response-Skript am
+`POST …/invite-link` setzt `{{inviteToken}}`, eines am `GET …/memberships` setzt `{{membershipId}}`
+auf den ersten Spieler, der nicht man selbst ist. Ein Pre-request-Skript erzeugt
+`{{longNickName}}` mit 256 Zeichen für den 400-Fall.
+
+---
+
 ## 9. Offene Punkte / nächste Schritte
 
 - ~~**FK-Löschverhalten**~~ — *erledigt mit V9* (Abschnitt 8, „Projekte“). Offen bleibt nur
@@ -1643,8 +1838,8 @@ wirklich kaskadiert, wartete einen Branch länger — erbracht in `chore/project
 Branches für MVP-Schritt 3, in dieser Reihenfolge:
 
 1. **`chore/local-seed-data`** — Testpersonas für die lokale Entwicklung (Details unten).
-2. **`feature/membership-backend`** — Migration V11 und die elf Endpunkte, je Endpunkt drei Commits
-   (Endpunkt, Unit-Tests, Controller-Tests).
+2. **`feature/membership-backend`** *(abgeschlossen)* — Migration V11 und die zehn Endpunkte.
+   Entscheidungen und Nachweise in Abschnitt 8, „Mitglieder und Einladungslink“.
 3. **`feature/membership-frontend`** — Einstellungsabschnitt für den Link, Beitrittsseite,
    Mitgliederliste, Weiterleitung nach dem Login.
 4. **`chore/membership-integration-tests`** — Integrationstests für Schritt 3.
@@ -1710,8 +1905,8 @@ Link nicht nutzen. Die E-Mail-Einladung ist als eigener späterer Schritt vertag
 
 #### Beitritt
 
-- **Beitrittsseite `/join/:token`** zeigt Projektname, Spielsystem und den Namen des Spielleiters,
-  dazu „Beitreten“ und „Abbrechen“. Abbrechen speichert nichts.
+- **Beitrittsseite `/join/:token`** zeigt Projektname und Spielsystem, dazu „Beitreten“ und „Abbrechen“. Abbrechen speichert nichts. *Umgesetzt ohne den Namen des
+  Spielleiters* (Abschnitt 8, „Abweichungen vom Plan“).
 - **Optionaler Nickname beim Beitreten**, leer wird `null`.
 - **Wer schon Mitglied ist**, wird ohne Fehlermeldung ins Projekt geleitet — auch der Spielleiter,
   der seinen eigenen Link testet.
@@ -1754,15 +1949,16 @@ Link nicht nutzen. Die E-Mail-Einladung ist als eigener späterer Schritt vertag
 
 #### Endpunkte
 
-Wer nicht Mitglied ist, bekommt 404; wer Mitglied ist, aber die Rolle nicht hat, 403 — auch beim
-Versuch des Spielleiters, sich zu entfernen oder das Projekt zu verlassen. Ohne Token 401.
+Wer nicht Mitglied ist, bekommt 404; wer Mitglied ist, aber die Rolle nicht hat, 403. Ohne Token 401.
+*Umgesetzt mit Abweichung:* Will der Spielleiter sich entfernen oder das Projekt verlassen, gibt
+es 409 statt 403 (Abschnitt 8, „Abweichungen vom Plan“).
 
 | Methode | Pfad | Erfolg | Wer |
 |---|---|---|---|
 | `GET` | `/api/projects/{projectId}/invite-link` | 200 mit `token` und `expiresAt` (beide `null` ohne gültigen Link) | Spielleiter |
 | `POST` | `/api/projects/{projectId}/invite-link` | 201, neuer Link ersetzt den alten | Spielleiter |
 | `DELETE` | `/api/projects/{projectId}/invite-link` | 204, auch ohne Link | Spielleiter |
-| `GET` | `/api/invite-links/{token}` | 200, Vorschau (Projekt-ID, Name, Spielsystem, Spielleiter, `isMember`); 404 ungültig, 410 abgelaufen | jeder Angemeldete |
+| `GET` | `/api/invite-links/{token}` | 200, Vorschau (Projekt-ID, Name, Spielsystem, `isMember`); 404 ungültig, 410 abgelaufen | jeder Angemeldete |
 | `POST` | `/api/invite-links/{token}/memberships` | 201 mit `ProjectResponseDTO` (Rolle `PLAYER`), optionaler `nickName`; schon Mitglied: 200 | jeder Angemeldete |
 | `GET` | `/api/projects/{projectId}/memberships` | 200, Liste mit `id`, `userName`, `nickName`, `membershipRole`, `isCurrentUser` | jedes Mitglied |
 | `DELETE` | `/api/projects/{projectId}/memberships/{membershipId}` | 204 | Spielleiter, Ziel nur Spieler |
@@ -1773,8 +1969,7 @@ Versuch des Spielleiters, sich zu entfernen oder das Projekt zu verlassen. Ohne 
 **Reihenfolge im Backend-Branch:** Migration V11, dann die Liste (`GET …/memberships`) zuerst —
 am einfachsten, und mit ihr ist jeder spätere Schritt in Postman sofort prüfbar —, dann Link
 erzeugen, abrufen, abschalten, Vorschau, Beitritt, Entfernen, Verlassen, Nickname per ID, eigener
-Nickname. In welches Package die neuen Klassen kommen (eigenes `invitation` oder `membership`),
-wird zu Beginn des Branches entschieden.
+Nickname. *Entschieden:* Der Link liegt in `project.invite`, die Mitglieder in `membership`.
 
 #### Testpersonas (`chore/local-seed-data`)
 
@@ -1794,6 +1989,10 @@ wird zu Beginn des Branches entschieden.
   Hinweis „nur lokal“.
 - **Nachtrag nach dem Backend-Branch:** Das Skript holt die Spieler dann über echte Einladungslinks
   in die Projekte.
+- **Umgesetzt und gemergt.** Geleert wird per `docker exec handout_manager_db psql …`.
+  *Fund:* Windows PowerShell 5.1 liest eine `.ps1` ohne BOM als Windows-1252. Umlaute aus dem
+  Skript kamen deshalb verstümmelt über die API in der Datenbank an („ZwÃ¶lf“). Das Skript muss
+  als UTF-8 **mit** BOM gespeichert bleiben.
 
 ### Vertagte Entscheidungen aus MVP-Schritt 2
 
@@ -1814,8 +2013,8 @@ wird zu Beginn des Branches entschieden.
 - **`resource.created_by` → `ON DELETE SET NULL`**, sobald jemand anderes als der Spielleiter
   Resources anlegen kann oder der Status weitergegeben wird. Dafür muss die Spalte ihr
   `NOT NULL` verlieren (eigene Migration); das Frontend zeigt dann etwa „gelöschter Benutzer“.
-- **N+1 bei der Mitgliederliste** (Schritt 3): Benutzernamen zu vielen Memberships nicht einzeln
-  laden, sondern in einer Abfrage — per ID-Liste oder per Join.
+- ~~**N+1 bei der Mitgliederliste**~~ — *erledigt in `feature/membership-backend`:* eine Abfrage
+  für die Memberships, eine für die Benutzer (`findAllById`).
 - **Datum der letzten Inhaltsänderung** in der Übersicht (Schritt 4). Zwei Wege: bei jeder
   Resource-Änderung am Projekt mitschreiben, oder beim Abrufen berechnen. Haken beim Berechnen:
   Eine **gelöschte** Resource hinterlässt keine Spur.
@@ -1844,7 +2043,7 @@ wird zu Beginn des Branches entschieden.
 
 ### Testabdeckung
 
-199 Tests — 140 Unit-, Web- und Kontext-Tests im Backend, 15 Integrationstests, 44 im Frontend.
+303 Tests — 244 Unit-, Web- und Kontext-Tests im Backend, 15 Integrationstests, 44 im Frontend.
 *(Aus den Branches zusammengezählt; die tatsächlichen Zahlen stehen im Testlauf.)*
 Alle Sicherheitsentscheidungen sind maschinell abgesichert:
 
@@ -1854,8 +2053,10 @@ Alle Sicherheitsentscheidungen sind maschinell abgesichert:
 | `RefreshTokenServiceTest` | 8 | Unit (BE) | Klartext landet nie in der DB, Widerruf wird *gespeichert*, Grund wird festgehalten, `revokeAllTokens` erfasst jedes Token |
 | `JwtPropertiesTest` | 3 | Unit (BE) | Ein Secret von 43 Zeichen verhindert den Start, ein fehlendes ebenso, `Duration` wird aus `15m`/`14d` gebunden, die Meldungen sind englisch |
 | `UserServiceTest` | 11 | Unit (BE) | Passwort wird gehasht, E-Mail normalisiert, jede Änderung verlangt das Passwort, bei falschem Passwort wird das neue nicht einmal gehasht, beim Kontolöschen erst Projekte dann Benutzer (`InOrder`) |
-| `MembershipServiceTest` | 4 | Unit (BE) | Leerer Nickname wird `null`, echter Name bleibt unverändert, `userId` und `projectId` landen im richtigen Feld |
-| `ProjectServiceTest` | 26 | Unit (BE) | Ersteller wird `GAME_MASTER` mit der ID des gespeicherten Projekts, Rolle kommt aus der Membership, Übersicht in einer Abfrage, 404 vor 403, Fehlerfälle speichern und löschen nichts, nur Spielleiter-Projekte werden mit dem Konto gelöscht, Spielsystem und Beschreibung im richtigen Feld und leer als `null` — beim Anlegen und beim Ändern |
+| `MembershipServiceTest` | 31 | Unit (BE) | Leerer Nickname wird `null` — beim Anlegen und beim Ändern —, echter Name bleibt unverändert, `userId` und `projectId` landen im richtigen Feld, 404 vor 403, Liste mit Spielleiter zuerst und nach Anzeigename samt Umlaut, Entfernen und Verlassen mit 409 für den Spielleiter, Ziel nur aus dem eigenen Projekt, Fehlerfälle löschen und speichern nichts, `isCurrentUser` nie fest eingetragen |
+| `InviteLinkServiceTest` | 26 | Unit (BE) | Nur der Spielleiter erzeugt, liest und schaltet ab, Laufzeit aus den Properties, abgelaufener Link liefert beim Abrufen `null` und bei Vorschau und Beitritt 410, unbekannter 404, bestehendes Mitglied behält seine Rolle ohne zweite Membership |
+| `ProjectTest` | 5 | Unit (BE) | `hasActiveInviteToken` mit festen Zeitpunkten |
+| `ProjectServiceTest` | 26 | Unit (BE) | Ersteller wird `GAME_MASTER` mit der ID des gespeicherten Projekts, Rolle kommt aus der Membership, Übersicht in einer Abfrage, 404 vor 403, Fehlerfälle speichern und löschen nichts, nur Spielleiter-Projekte werden mit dem Konto gelöscht, Spielsystem und Beschreibung im richtigen Feld und leer als `null` — beim Anlegen und beim Ändern; die Zugriffsprüfung kommt seit Schritt 3 gestubbt aus dem `MembershipService` |
 | `StringUtilTest` | 4 | Unit (BE) | `null`, `""` und Leerraum (mit Tabulator) werden `null`, ein echter Wert bleibt mit Leerzeichen unverändert |
 | `AuthServiceTest` | 11 | Unit (BE) | Keine Enumeration, Rotation entwertet das *alte* Token, Logout wirft nie, Variante B in der richtigen Reihenfolge |
 | `PasswordResetServiceTest` | 8 | Unit (BE) | Unbekannte E-Mail bewirkt *nichts*, Link im Ereignis und gespeicherter Hash gehören zusammen, die Adresse im Ereignis ist die normalisierte, offene Tokens werden entwertet, Reihenfolge beim Einlösen |
@@ -1863,6 +2064,8 @@ Alle Sicherheitsentscheidungen sind maschinell abgesichert:
 | `AuthControllerTest` | 20 | Web-Layer (BE) | Statuscodes, Cookie-Attribute, Refresh-Token *nicht* im Body, 400 statt 500 bei fehlendem Reset-Token, jedes Pflichtfeld von Login und Registrierung mit englischem Meldungstext |
 | `UserControllerTest` | 13 | Web-Layer (BE) | 403 statt 401 bei falschem Passwort, Passwort-Hash verlässt den Server nie, Cookie wird beim Löschen entfernt, fehlendes Passwort gibt 400 statt 403 |
 | `ProjectControllerTest` | 26 | Web-Layer (BE) | 201/200/204 je Endpunkt, Felder auf dem Draht inklusive Spielsystem und Beschreibung, leere Übersicht ist 200, 404 und 403 mit festem Titel, 400 und 401 erreichen den Service nicht |
+| `InviteLinkControllerTest` | 23 | Web-Layer (BE) | 201/200/204 je Endpunkt, Token und Ablauf auf dem Draht, 404 und 410 mit festem Titel, Beitritt 201 neu gegen 200 schon Mitglied, 400 mit Meldungstext, 400 und 401 erreichen den Service nicht |
+| `MembershipControllerTest` | 23 | Web-Layer (BE) | 200/204 je Endpunkt, Argumente in der richtigen Reihenfolge an den Service, 404/403/409 mit festem Titel, `/me` landet nicht bei `{membershipId}`, 400 und 401 erreichen den Service nicht |
 | `BackendApplicationTests` | 1 | Kontext (BE) | Der vollständige Kontext startet — also ist jede Bean verdrahtet und die Fail-Fast-Konfiguration vollständig mit Werten versorgt |
 | `AuthFlowIT` | 4 | Integration (BE) | Registrierung gibt keine Tokens, Cookie-Attribute stimmen, Rotation entwertet das alte Token, Logout wirkt, geschützter Endpunkt ohne Token gibt 401 |
 | `AccountDeletionIT` | 3 | Integration (BE) | `ON DELETE CASCADE` räumt `refresh_token` und `password_reset_token` mit — und die Zeilen waren vorher nachweislich da; Spielleiter-Konto nimmt Projekt und alle Memberships mit, der Spieler bleibt; Spieler-Konto nimmt nur die eigene Membership mit, das Projekt funktioniert weiter |
@@ -1985,4 +2188,4 @@ Integrationstests für MVP-Schritt 2.*
 
 ---
 
-*handout-manager · Projektplanung · MVP-Schritt 1 (Auth) abgeschlossen · MVP-Schritt 2 (Projekte) abgeschlossen, inklusive Projektdetails und Integrationstests*
+*handout-manager · Projektplanung · MVP-Schritt 1 (Auth) abgeschlossen · MVP-Schritt 2 (Projekte) abgeschlossen, inklusive Projektdetails und Integrationstests · MVP-Schritt 3 (Mitglieder) im Backend abgeschlossen*
