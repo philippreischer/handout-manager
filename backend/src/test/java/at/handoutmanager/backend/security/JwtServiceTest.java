@@ -50,8 +50,11 @@ class JwtServiceTest {
         Long userId = 42L;
         String token = sut.generateAccessToken(userId);
 
-        char lastChar = token.charAt(token.length() - 1);
-        String changedToken = token.substring(0, token.length() - 1) + (lastChar != 'A'? 'A': 'B');
+        int signatureStart = token.lastIndexOf('.') + 1;
+        char firstSignatureChar = token.charAt(signatureStart);
+        String changedToken = token.substring(0, signatureStart)
+                + (firstSignatureChar != 'A' ? 'A' : 'B')
+                + token.substring(signatureStart + 1);
 
         assertThatThrownBy(() -> sut.extractUserId(changedToken))
                 .isInstanceOf(SignatureException.class);
