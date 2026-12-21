@@ -310,6 +310,44 @@ class MembershipServiceTest {
         verify(membershipRepositoryMock, never()).save(any());
     }
 
+    //updateOwnNickName
+    @Test
+    void shouldUpdateOwnNickName_whenMemberChangesNickName() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(BERT_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+        when(userRepositoryMock.findById(BERT_ID)).thenReturn(Optional.of(bert));
+        when(membershipRepositoryMock.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MembershipSummary result = sut.updateOwnNickName(BERT_ID, PROJECT_ID, NICK_NAME);
+
+        verify(membershipRepositoryMock).save(membershipCaptor.capture());
+        assertThat(membershipCaptor.getValue().getNickName()).isEqualTo(NICK_NAME);
+        assertThat(result.nickName()).isEqualTo(NICK_NAME);
+        assertThat(result.userName()).isEqualTo(BERT);
+        assertThat(result.isCurrentUser()).isTrue();
+    }
+
+    @Test
+    void shouldStoreNullNickName_whenOwnNickNameIsBlank() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(ANTON_ID, PROJECT_ID)).thenReturn(Optional.of(antonMembership));
+        when(userRepositoryMock.findById(ANTON_ID)).thenReturn(Optional.of(anton));
+        when(membershipRepositoryMock.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        sut.updateOwnNickName(ANTON_ID, PROJECT_ID, BLANK_NICK_NAME);
+
+        verify(membershipRepositoryMock).save(membershipCaptor.capture());
+        assertThat(membershipCaptor.getValue().getNickName()).isNull();
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenUserIsNotMemberOnOwnNickNameUpdate() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.updateOwnNickName(USER_ID, PROJECT_ID, NICK_NAME))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).save(any());
+    }
+
     //removeMembership
     @Test
     void shouldDeleteMembership_whenGameMasterRemovesPlayer() {
