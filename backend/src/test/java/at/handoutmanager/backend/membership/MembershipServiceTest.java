@@ -1,6 +1,7 @@
 package at.handoutmanager.backend.membership;
 
 import at.handoutmanager.backend.user.User;
+import at.handoutmanager.backend.user.UserNotFoundException;
 import at.handoutmanager.backend.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -219,6 +220,94 @@ class MembershipServiceTest {
 
         verify(userRepositoryMock, times(1)).findAllById(any());
         verify(userRepositoryMock, never()).findById(any());
+    }
+
+    //updateMemberNickName
+    @Test
+    void shouldUpdateNickName_whenGameMasterChangesMemberNickName() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+        when(userRepositoryMock.findById(BERT_ID)).thenReturn(Optional.of(bert));
+        when(membershipRepositoryMock.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MembershipSummary result = sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME);
+
+        verify(membershipRepositoryMock).save(membershipCaptor.capture());
+        assertThat(membershipCaptor.getValue().getNickName()).isEqualTo(NICK_NAME);
+        assertThat(result.nickName()).isEqualTo(NICK_NAME);
+        assertThat(result.userName()).isEqualTo(BERT);
+        assertThat(result.isCurrentUser()).isFalse();
+    }
+
+    @Test
+    void shouldStoreNullNickName_whenMemberNickNameIsBlank() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(antonMembership));
+        when(userRepositoryMock.findById(ANTON_ID)).thenReturn(Optional.of(anton));
+        when(membershipRepositoryMock.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, BLANK_NICK_NAME);
+
+        verify(membershipRepositoryMock).save(membershipCaptor.capture());
+        assertThat(membershipCaptor.getValue().getNickName()).isNull();
+    }
+
+    @Test
+    void shouldMarkAsCurrentUser_whenGameMasterChangesOwnNickName() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(userRepositoryMock.findById(USER_ID)).thenReturn(Optional.of(zora));
+        when(membershipRepositoryMock.save(any(Membership.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        MembershipSummary result = sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME);
+
+        assertThat(result.isCurrentUser()).isTrue();
+    }
+
+    @Test
+    void shouldThrowProjectNotFound_whenCallerIsNotMemberOnNickNameUpdate() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME))
+                .isInstanceOf(ProjectNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).findByIdAndProjectId(any(), any());
+        verify(membershipRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowAccessDenied_whenCallerIsPlayerOnNickNameUpdate() {
+        Membership callerAsPlayer = new Membership(USER_ID, PROJECT_ID, null, MembershipRole.PLAYER);
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(callerAsPlayer));
+
+        assertThatThrownBy(() -> sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME))
+                .isInstanceOf(ProjectAccessDeniedException.class);
+
+        verify(membershipRepositoryMock, never()).findByIdAndProjectId(any(), any());
+        verify(membershipRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowMembershipNotFound_whenMembershipIsNotInProjectOnNickNameUpdate() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME))
+                .isInstanceOf(MembershipNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).save(any());
+    }
+
+    @Test
+    void shouldThrowUserNotFound_whenUserOfMembershipIsMissing() {
+        when(membershipRepositoryMock.findByUserIdAndProjectId(USER_ID, PROJECT_ID)).thenReturn(Optional.of(zoraMembership));
+        when(membershipRepositoryMock.findByIdAndProjectId(MEMBERSHIP_ID, PROJECT_ID)).thenReturn(Optional.of(bertMembership));
+        when(userRepositoryMock.findById(BERT_ID)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> sut.updateMemberNickName(USER_ID, PROJECT_ID, MEMBERSHIP_ID, NICK_NAME))
+                .isInstanceOf(UserNotFoundException.class);
+
+        verify(membershipRepositoryMock, never()).save(any());
     }
 
     //removeMembership

@@ -1,6 +1,5 @@
 package at.handoutmanager.backend.membership;
 
-import at.handoutmanager.backend.project.ProjectResponseDTO;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
