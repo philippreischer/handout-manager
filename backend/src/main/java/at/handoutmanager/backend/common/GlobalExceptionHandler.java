@@ -2,6 +2,8 @@ package at.handoutmanager.backend.common;
 
 import at.handoutmanager.backend.auth.InvalidCredentialsException;
 import at.handoutmanager.backend.auth.InvalidPasswordResetTokenException;
+import at.handoutmanager.backend.membership.GameMasterMembershipException;
+import at.handoutmanager.backend.membership.MembershipNotFoundException;
 import at.handoutmanager.backend.project.invite.ExpiredInviteLinkException;
 import at.handoutmanager.backend.project.invite.InvalidInviteLinkException;
 import at.handoutmanager.backend.security.InvalidRefreshTokenException;

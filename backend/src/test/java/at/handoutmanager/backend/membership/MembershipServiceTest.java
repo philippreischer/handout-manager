@@ -13,8 +13,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.common.ProjectAccessDeniedException;
-import at.handoutmanager.backend.common.GameMasterMembershipException;
-import at.handoutmanager.backend.common.MembershipNotFoundException;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;

@@ -2,8 +2,6 @@ package at.handoutmanager.backend.membership;
 
 import at.handoutmanager.backend.common.GlobalExceptionHandler;
 import at.handoutmanager.backend.common.ProjectNotFoundException;
-import at.handoutmanager.backend.common.GameMasterMembershipException;
-import at.handoutmanager.backend.common.MembershipNotFoundException;
 import at.handoutmanager.backend.common.ProjectAccessDeniedException;
 import at.handoutmanager.backend.security.*;
 import org.junit.jupiter.api.Test;
