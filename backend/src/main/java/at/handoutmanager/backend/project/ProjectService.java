@@ -1,5 +1,6 @@
 package at.handoutmanager.backend.project;
 
+import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.common.StringUtil;
 import at.handoutmanager.backend.membership.Membership;
 import at.handoutmanager.backend.membership.MembershipRole;
@@ -54,7 +55,7 @@ public class ProjectService {
     }
 
     public ProjectSummary getProject(Long userId, Long projectId){
-        Membership membership = findMembershipOrThrow(userId, projectId);
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
 
         Project project = findProjectOrThrow(membership.getProjectId());
 
@@ -63,8 +64,8 @@ public class ProjectService {
 
     @Transactional
     public ProjectSummary renameProject(Long userId, Long projectId, String name){
-        Membership membership = findMembershipOrThrow(userId, projectId);
-        requireGameMaster(membership);
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
 
         Project project = findProjectOrThrow(membership.getProjectId());
 
@@ -76,8 +77,8 @@ public class ProjectService {
 
     @Transactional
     public ProjectSummary updateGameSystem(Long userId, Long projectId, String gameSystem){
-        Membership membership = findMembershipOrThrow(userId, projectId);
-        requireGameMaster(membership);
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
 
         Project project = findProjectOrThrow(membership.getProjectId());
 
@@ -90,8 +91,8 @@ public class ProjectService {
 
     @Transactional
     public ProjectSummary updateDescription(Long userId, Long projectId, String description){
-        Membership membership = findMembershipOrThrow(userId, projectId);
-        requireGameMaster(membership);
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
 
         Project project = findProjectOrThrow(membership.getProjectId());
 
@@ -104,8 +105,8 @@ public class ProjectService {
 
     @Transactional
     public void deleteProject(Long userId, Long projectId){
-        Membership membership = findMembershipOrThrow(userId, projectId);
-        requireGameMaster(membership);
+        Membership membership = membershipService.findMembershipOrThrow(userId, projectId);
+        membershipService.requireGameMaster(membership);
 
         Project project = findProjectOrThrow(membership.getProjectId());
 
@@ -122,19 +123,6 @@ public class ProjectService {
                 .toList();
 
         projectRepository.deleteAllByIdInBatch(projectIds);
-    }
-
-    private Membership findMembershipOrThrow(Long userId, Long projectId){
-        return membershipService.findMembership(userId, projectId)
-                .orElseThrow(()-> new ProjectNotFoundException(
-                        "No membership found, userId: " + userId + ", projectId: " + projectId));
-    }
-
-    private void requireGameMaster(Membership membership){
-        if (membership.getMembershipRole() != MembershipRole.GAME_MASTER){
-                throw new ProjectAccessDeniedException(
-                        "userId: " + membership.getUserId() + ", projectId: " + membership.getProjectId());
-        }
     }
 
     private Project findProjectOrThrow(Long projectId){

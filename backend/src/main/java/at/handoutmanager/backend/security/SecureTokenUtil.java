@@ -8,9 +8,11 @@ import java.util.Base64;
 import java.util.HexFormat;
 
 /**
- * Creates and hashes opaque tokens that are stored as a hash and compared by
- * lookup - refresh tokens and password reset tokens. Not for JWTs, which are
- * signed rather than stored.
+ * Creates and hashes opaque tokens that are compared by lookup. Refresh tokens and
+ * password reset tokens are stored as a hash. Invite links use createRawToken as
+ * well, but are stored as plain text by design: the game master must be able to
+ * copy the link again, and a leaked link only grants joining as a player.
+ * Not for JWTs, which are signed rather than stored.
  */
 public final class SecureTokenUtil {
 

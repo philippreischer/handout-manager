@@ -1,6 +1,8 @@
 package at.handoutmanager.backend.project;
 
 import at.handoutmanager.backend.common.GlobalExceptionHandler;
+import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.membership.MembershipRole;
 import at.handoutmanager.backend.security.CorsProperties;
 import at.handoutmanager.backend.security.JwtAuthenticationFilter;

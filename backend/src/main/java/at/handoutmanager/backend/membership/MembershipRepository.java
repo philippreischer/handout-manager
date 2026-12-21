@@ -7,5 +7,8 @@ import java.util.Optional;
 
 public interface MembershipRepository extends JpaRepository<Membership, Long> {
     List<Membership> findByUserId(Long userId);
+    List<Membership> findByProjectId(Long projectId);
     Optional<Membership> findByUserIdAndProjectId(Long userId, Long projectId);
+    Optional<Membership> findByIdAndProjectId(Long membershipId, Long projectId);
+
 }

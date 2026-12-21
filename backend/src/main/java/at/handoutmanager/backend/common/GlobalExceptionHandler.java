@@ -2,8 +2,10 @@ package at.handoutmanager.backend.common;
 
 import at.handoutmanager.backend.auth.InvalidCredentialsException;
 import at.handoutmanager.backend.auth.InvalidPasswordResetTokenException;
-import at.handoutmanager.backend.project.ProjectAccessDeniedException;
-import at.handoutmanager.backend.project.ProjectNotFoundException;
+import at.handoutmanager.backend.membership.GameMasterMembershipException;
+import at.handoutmanager.backend.membership.MembershipNotFoundException;
+import at.handoutmanager.backend.project.invite.ExpiredInviteLinkException;
+import at.handoutmanager.backend.project.invite.InvalidInviteLinkException;
 import at.handoutmanager.backend.security.InvalidRefreshTokenException;
 import at.handoutmanager.backend.user.EmailAlreadyExistsException;
 import at.handoutmanager.backend.user.PasswordMismatchException;
@@ -144,4 +146,39 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(InvalidInviteLinkException.class)
+    public ProblemDetail handleInvalidInviteLink(InvalidInviteLinkException e){
+        log.warn("Invite link not valid: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problem.setTitle("Invite link not valid");
+        return problem;
+    }
+
+    @ExceptionHandler(ExpiredInviteLinkException.class)
+    public ProblemDetail handleExpiredInviteLink(ExpiredInviteLinkException e){
+        log.warn("Invite link expired: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.GONE);
+        problem.setTitle("Invite link expired");
+        return problem;
+    }
+
+    @ExceptionHandler(MembershipNotFoundException.class)
+    public ProblemDetail handleMembershipNotFound(MembershipNotFoundException e){
+        log.warn("Membership not found: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.NOT_FOUND);
+        problem.setTitle("Membership not found");
+        return problem;
+    }
+
+    @ExceptionHandler(GameMasterMembershipException.class)
+    public ProblemDetail handleGameMasterMembership(GameMasterMembershipException e){
+        log.warn("Game master membership conflict: {}", e.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problem.setTitle("Game master membership cannot be removed");
+        return problem;
+    }
 }

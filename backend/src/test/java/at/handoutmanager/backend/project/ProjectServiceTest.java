@@ -1,5 +1,7 @@
 package at.handoutmanager.backend.project;
 
+import at.handoutmanager.backend.common.ProjectAccessDeniedException;
+import at.handoutmanager.backend.common.ProjectNotFoundException;
 import at.handoutmanager.backend.membership.Membership;
 import at.handoutmanager.backend.membership.MembershipRole;
 import at.handoutmanager.backend.membership.MembershipService;
@@ -51,11 +53,15 @@ class ProjectServiceTest {
     private ArgumentCaptor<Project> projectCaptor;
 
     private Project savedProject;
+    private Membership gameMasterMembership;
+    private Membership playerMembership;
 
     @BeforeEach
     void setUp() {
         savedProject = new Project(PROJECT_NAME, GAME_SYSTEM, DESCRIPTION);
         ReflectionTestUtils.setField(savedProject, "id", PROJECT_ID);
+        gameMasterMembership = new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER);
+        playerMembership = new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER);
     }
 
     //createProject
@@ -151,8 +157,7 @@ class ProjectServiceTest {
     //getProject
     @Test
     void shouldReturnSummaryWithRoleFromMembership_whenUserIsMember() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
 
         ProjectSummary result = sut.getProject(USER_ID, PROJECT_ID);
@@ -162,7 +167,8 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenUserIsNotMember() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
 
         assertThatThrownBy(() -> sut.getProject(USER_ID, PROJECT_ID))
                 .isInstanceOf(ProjectNotFoundException.class);
@@ -172,8 +178,7 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenProjectDoesNotExist() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> sut.getProject(USER_ID, PROJECT_ID))
@@ -183,8 +188,7 @@ class ProjectServiceTest {
     //renameProject
     @Test
     void shouldReturnSummaryWithNewName_whenUserIsOwner(){
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
         when(projectRepositoryMock.save(any(Project.class))).thenReturn(savedProject);
 
@@ -197,7 +201,8 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenUserIsNotMemberOnRename(){
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
 
         assertThatThrownBy(() -> sut.renameProject(USER_ID, PROJECT_ID, NEW_PROJECT_NAME))
                 .isInstanceOf(ProjectNotFoundException.class);
@@ -207,8 +212,9 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowAccessDenied_whenUserIsNotGameMaster(){
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-            .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
 
         assertThatThrownBy(() -> sut.renameProject(USER_ID, PROJECT_ID, NEW_PROJECT_NAME))
                 .isInstanceOf(ProjectAccessDeniedException.class);
@@ -219,8 +225,7 @@ class ProjectServiceTest {
     //updateGameSystem
     @Test
     void shouldUpdateGameSystem_whenUserIsOwner() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
         when(projectRepositoryMock.save(any(Project.class))).thenReturn(savedProject);
 
@@ -233,8 +238,7 @@ class ProjectServiceTest {
 
     @Test
     void shouldStoreNullGameSystem_whenUpdateIsBlank() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
         when(projectRepositoryMock.save(any(Project.class))).thenReturn(savedProject);
 
@@ -246,7 +250,8 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenUserIsNotMemberOnGameSystemUpdate() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
 
         assertThatThrownBy(() -> sut.updateGameSystem(USER_ID, PROJECT_ID, NEW_GAME_SYSTEM))
                 .isInstanceOf(ProjectNotFoundException.class);
@@ -256,8 +261,9 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowAccessDenied_whenUserIsNotGameMasterOnGameSystemUpdate() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
 
         assertThatThrownBy(() -> sut.updateGameSystem(USER_ID, PROJECT_ID, NEW_GAME_SYSTEM))
                 .isInstanceOf(ProjectAccessDeniedException.class);
@@ -268,8 +274,7 @@ class ProjectServiceTest {
     //updateDescription
     @Test
     void shouldUpdateDescription_whenUserIsOwner() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
         when(projectRepositoryMock.save(any(Project.class))).thenReturn(savedProject);
 
@@ -282,8 +287,7 @@ class ProjectServiceTest {
 
     @Test
     void shouldStoreNullDescription_whenUpdateIsBlank() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
         when(projectRepositoryMock.save(any(Project.class))).thenReturn(savedProject);
 
@@ -295,7 +299,8 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenUserIsNotMemberOnDescriptionUpdate() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
 
         assertThatThrownBy(() -> sut.updateDescription(USER_ID, PROJECT_ID, NEW_DESCRIPTION))
                 .isInstanceOf(ProjectNotFoundException.class);
@@ -305,8 +310,9 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowAccessDenied_whenUserIsNotGameMasterOnDescriptionUpdate() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
 
         assertThatThrownBy(() -> sut.updateDescription(USER_ID, PROJECT_ID, NEW_DESCRIPTION))
                 .isInstanceOf(ProjectAccessDeniedException.class);
@@ -317,8 +323,7 @@ class ProjectServiceTest {
     //deleteProject
     @Test
     void shouldDeleteProject_whenUserIsOwner() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.GAME_MASTER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(gameMasterMembership);
         when(projectRepositoryMock.findById(PROJECT_ID)).thenReturn(Optional.of(savedProject));
 
         sut.deleteProject(USER_ID, PROJECT_ID);
@@ -328,7 +333,8 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowProjectNotFound_whenUserIsNotMemberOnDelete() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID)).thenReturn(Optional.empty());
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID))
+                .thenThrow(new ProjectNotFoundException("no membership"));
 
         assertThatThrownBy(() -> sut.deleteProject(USER_ID, PROJECT_ID))
                 .isInstanceOf(ProjectNotFoundException.class);
@@ -338,8 +344,9 @@ class ProjectServiceTest {
 
     @Test
     void shouldThrowAccessDenied_whenUserIsNotGameMasterOnDelete() {
-        when(membershipServiceMock.findMembership(USER_ID, PROJECT_ID))
-                .thenReturn(Optional.of(new Membership(USER_ID, PROJECT_ID, NICK_NAME, MembershipRole.PLAYER)));
+        when(membershipServiceMock.findMembershipOrThrow(USER_ID, PROJECT_ID)).thenReturn(playerMembership);
+        doThrow(new ProjectAccessDeniedException("not game master"))
+                .when(membershipServiceMock).requireGameMaster(playerMembership);
 
         assertThatThrownBy(() -> sut.deleteProject(USER_ID, PROJECT_ID))
                 .isInstanceOf(ProjectAccessDeniedException.class);

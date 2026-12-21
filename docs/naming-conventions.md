@@ -1,6 +1,6 @@
 # handout-manager — Naming Conventions Cheatsheet
 
-**v1.4 · in Verwendung**
+**v1.5 · in Verwendung**
 
 Analog zum A11yForge-Cheatsheet. Generische Konventionen übernommen, Domänen-Glossar neu auf dieses Projekt gemünzt.
 
@@ -19,6 +19,17 @@ Analog zum A11yForge-Cheatsheet. Generische Konventionen übernommen, Domänen-G
   eine nicht offensichtliche Reihenfolge, eine Framework-Eigenheit oder einen Grund *gegen* die
   naheliegende Lösung festhält: genau das bewahrt davor, den Fehler in drei Monaten erneut zu
   bauen. Maßstab: Würde ein Aufräumen ohne diesen Kommentar etwas kaputtmachen? Dann bleibt er.
+- **Widersprechen sich Ziele, gilt diese Reihenfolge:**
+  1. **Sicherheit** geht vor Einfachheit, Lesbarkeit und dem Vermeiden von Doppelung.
+  2. **Einfachheit und Lesbarkeit** gehen vor dem Vermeiden von Doppelung.
+  3. Erst wenn beides erfüllt ist, wird **Doppelung** so weit wie möglich vermieden.
+
+  Konsistenz zählt zur Lesbarkeit: Gleichartiges verhält sich gleich, auch wenn eine Abweichung
+  weniger Arbeit wäre. Beispiele: `findProjectOrThrow` steht privat in zwei Services statt
+  einmal öffentlich (Sicherheit); `MembershipNickNameRequestDTO` gleicht
+  `InviteLinkJoinRequestDTO`, bleibt aber ein eigenes DTO (Lesbarkeit); die Nickname-Endpunkte
+  geben 200 mit dem Eintrag zurück wie `PATCH …/name`, obwohl 204 weniger Arbeit gewesen wäre
+  (Konsistenz).
 
 ---
 
@@ -66,6 +77,10 @@ Merke: **Handout** und **Note** sind *Werte* von `ResourceType`, keine eigenen E
 - **`Properties` vs. `Config`:** `…Properties` ist ein typisiertes Abbild von
   Konfigurationswerten (`@ConfigurationProperties`) — reine Daten. `…Config` definiert Beans
   (`@Configuration`) — Verhalten. Die Trennung macht am Namen sichtbar, worum es sich handelt.
+- **Standardwerte einer `…Properties`-Klasse stehen direkt am Feld**
+  (`private Duration ttl = Duration.ofDays(7);`), derselbe Wert zusätzlich in
+  `application.properties`, damit man ihn dort findet. `@Validated` nur, wenn es eine Bedingung
+  zu prüfen gibt.
 - **Alle eigenen Properties liegen unter dem Präfix `handout-manager.`** —
   `handout-manager.jwt.secret`, `handout-manager.cookie.secure`, `handout-manager.email.from`.
   Damit sind sie von Springs eigenen (`spring.*`) und von denen jeder Bibliothek getrennt, und
@@ -116,10 +131,36 @@ Merke: **Handout** und **Note** sind *Werte* von `ResourceType`, keine eigenen E
   arbeiten. In einer `@Transactional`-Methode würde Hibernate eine geladene, geänderte Entität
   auch ohne `save` schreiben (*Dirty Checking*) — das `save` steht trotzdem da, damit man sieht,
   dass gespeichert wird.
-- **Zugriffsprüfungen als private Hilfsmethoden mit sprechendem Namen:** `…OrThrow` für „holen
-  oder 404“ (`findMembershipOrThrow`, `findProjectOrThrow`), `require…` für eine Bedingung, die
-  sonst 403 ergibt (`requireGameMaster`). Herausziehen, sobald dieselbe Zeile ein drittes Mal
-  auftaucht.
+- **Zugriffsprüfungen als Hilfsmethoden mit sprechendem Namen:** `…OrThrow` für „holen oder
+  404“ (`findMembershipOrThrow`, `findProjectOrThrow`), `require…` für eine Bedingung, die sonst
+  einen Fehler ergibt (`requireGameMaster` → 403, `requireNotGameMaster` → 409). Herausziehen,
+  sobald dieselbe Zeile ein drittes Mal auftaucht. Brauchen mehrere Services dieselbe Prüfung,
+  liegt sie öffentlich in dem Service, dem die Daten gehören (`MembershipService`) — aber nur,
+  wenn sie ausschließlich Daten des Aufrufers liefert.
+- **Keine öffentliche Methode liefert Daten per ID ohne Zugriffsprüfung (IDOR).** Was ein anderer
+  Service ungeprüft aufrufen könnte, ist eine Lücke, auch wenn der heutige Aufrufer vorher prüft.
+  Lieber eine private Methode doppelt (`findProjectOrThrow` im `ProjectService` und im
+  `InviteLinkService`) als eine öffentliche ohne Prüfung. Ein Ziel innerhalb eines Projekts wird
+  über beide IDs gesucht (`findByIdAndProjectId`), nie über seine ID allein.
+- **Parameter-Reihenfolge in Service-Methoden: Aufrufer → Projekt → Ziel → Werte.**
+  `removeMembership(userId, projectId, membershipId)`,
+  `updateMemberNickName(userId, projectId, membershipId, nickName)`. Nicht die Spaltenreihenfolge
+  der Entity: Die Werte gehören zu verschiedenen Zeilen — der Aufrufer ist nicht der Besitzer der
+  Ziel-Membership. Überall gleich heißt, ein Tausch beim Aufruf fällt beim Lesen auf; den Compiler
+  stören drei `Long` in falscher Reihenfolge nicht. In Repository-Methoden gilt dagegen die
+  Reihenfolge aus dem Methodennamen (`findByIdAndProjectId(membershipId, projectId)`).
+- **Entity-Methoden, die von der Zeit abhängen, bekommen sie als Parameter:**
+  `hasActiveInviteToken(Instant now)` statt `Instant.now()` im Inneren. Der Service übergibt
+  `Instant.now()`, der Test einen festen Zeitpunkt.
+- **Guard Clause statt veränderlicher Variable.** Ein Sonderfall kehrt früh mit `return` zurück,
+  statt in einem `if` eine Variable zu setzen, die am Ende zurückgegeben wird. Und ein `if`, das
+  nur `true` oder `false` weiterreicht, wird zum Ausdruck:
+  `boolean isCurrentUser = userId.equals(membership.getUserId());`.
+- **Geloggt werden IDs, nie Geheimnisse oder freier Text.** Kein Token — auch nicht der im
+  Klartext gespeicherte Einladungslink —, kein Nickname: Ein Zeilenumbruch darin fälscht
+  Log-Zeilen (*Log Injection*). Geloggt wird nach dem `save`, damit die Zeile nur steht, wenn
+  gespeichert wurde. `info` für gewollte Vorgänge, `warn` in den Exception-Handlern. Und die
+  Reihenfolge der `{}` gegen die Argumente lesen: Vertauschte IDs im Log findet kein Test.
 - **Mehrere Datensätze nicht einzeln laden oder löschen.** IDs sammeln, dann `findAllById` bzw.
   `deleteAllByIdInBatch` — eine Abfrage statt einer pro Datensatz (N+1). Zuordnen über eine Map
   ID → Objekt, nicht über die Position in der Liste.
@@ -147,6 +188,7 @@ at.handoutmanager.backend
 ├── auth           (Anwendungsfall: Controller, DTOs, AuthService, Passwort-Reset)
 ├── user
 ├── project
+│   └── invite     (Einladungslink: Service, Controller, DTOs, Exceptions)
 ├── membership
 ├── resource
 ├── permission
@@ -156,6 +198,21 @@ at.handoutmanager.backend
 ├── config         (app-weite Konfiguration, z. B. JPA Auditing, AsyncConfig)
 └── common         (geteilte Exceptions, Hilfen, GlobalExceptionHandler)
 ```
+
+**Unterpackage, wenn ein Teil eines Features eine eigene Gruppe von Klassen mitbringt.**
+`project.invite` hält den Einladungslink — Properties, Service, Controller, DTOs, Exceptions.
+Fachlich gehört er zum Projekt (er liegt an der Tabelle `project`), zwischen den
+Projekt-Klassen ginge er aber unter. Ein Unterpackage darf vom Oberpackage abhängen, nicht
+umgekehrt.
+
+**Was nach `common` kommt:** was mehrere Feature-Packages brauchen, oder was sonst einen Kreis
+zwischen Packages erzeugen würde. `StringUtil` nutzen mehrere Packages;
+`ProjectNotFoundException` und `ProjectAccessDeniedException` werfen `project` und `membership`
+— lägen sie in `project`, müsste `membership` von `project` abhängen, und das ist schon die
+Gegenrichtung. Eine Exception, die nur ein Package wirft, bleibt dort: `UserNotFoundException`
+in `user`, `InvalidInviteLinkException` in `project.invite`, `MembershipNotFoundException` in
+`membership`. Dass der `GlobalExceptionHandler` in `common` sie importiert, ändert daran
+nichts — er hängt ohnehin von den Feature-Packages ab.
 
 **`auth` vs. `security`:** `auth` ist der Anwendungsfall (anmelden, registrieren, Token
 erneuern, abmelden, Passwort zurücksetzen), `security` die Mechanik dahinter (Token bauen und
@@ -425,7 +482,9 @@ hält.
 
 **`/me` statt der eigenen ID:** Der Client muss seine ID nicht kennen, und der Server nimmt sie
 aus dem Token statt aus dem Pfad — damit kann niemand durch Ändern der ID auf ein fremdes Konto
-zielen. Gängige Praxis (GitHub, Spotify, Google).
+zielen. Gängige Praxis (GitHub, Spotify, Google). Neben einer Variable im selben Pfad ist `/me`
+unproblematisch: Spring bevorzugt den festen Pfad (`/memberships/me` vor
+`/memberships/{membershipId}`).
 
 **Feldbezogene Unterpfade bei Teiländerungen.** `PATCH /api/users/me/username` und
 `PATCH /api/users/me/password` statt eines gemeinsamen `PATCH /api/users/me` mit optionalen
@@ -468,10 +527,19 @@ Deshalb immer erst Mitgliedschaft prüfen, dann Rolle; umgekehrt sähe ein Fremd
 **IDs im Pfad sind kein Geheimnis, Tokens schon.** Eine fortlaufende ID darf in der URL stehen,
 weil die Sicherheit an der Prüfung im Service hängt, nicht an der ID. Ein `findById` ohne
 Zugriffsprüfung wäre der klassische Fehler (IDOR). Geheimnisse — Tokens, Passwörter — gehören nie
-in die URL: Sie landen in Server-Logs, Verlauf und Referrer.
+in die URL: Sie landen in Server-Logs, Verlauf und Referrer. *Bewusste Ausnahme:* der
+Einladungslink (`/api/invite-links/{token}`) — er ist dafür gemacht, als URL geteilt zu werden;
+Begründung in der Planungsdatei, „MVP-Schritt 3“.
 
 **Statuscodes beim Erfolg:** `POST`, das etwas anlegt → **201**; `GET`, `PATCH` mit Nutzdaten →
 **200**; `DELETE` → **204** ohne Body. Eine leere Liste ist **200 mit `[]`**, kein 404.
+**`PATCH` gibt die geänderte Ressource zurück**, auch wenn der Client den neuen Wert schon kennt —
+alle Änderungs-Endpunkte antworten gleich.
+
+**409 und 410 für Zustände.** **409** heißt: Die Anfrage ist erlaubt, kollidiert aber mit dem
+Zustand (der Spielleiter soll aus seinem Projekt entfernt werden). Mit 403 wäre das falsch
+beschrieben — er hat die Rolle ja. **410** heißt: Das gab es, es gilt nicht mehr (abgelaufener
+Einladungslink) — im Unterschied zu 404, „gibt es nicht“.
 
 **Erfolgsantworten tragen keine Meldungstexte.** Ein 204 oder ein 200 mit Nutzdaten genügt; die
 Formulierung für den Benutzer gehört ins Frontend. Eine Bestätigung über einen Seitenwechsel
@@ -496,7 +564,16 @@ POST   /api/projects
 GET    /api/projects/{projectId}
 PATCH  /api/projects/{projectId}/name
 DELETE /api/projects/{projectId}
-POST   /api/projects/{projectId}/memberships
+GET    /api/projects/{projectId}/memberships
+DELETE /api/projects/{projectId}/memberships/{membershipId}
+DELETE /api/projects/{projectId}/memberships/me
+PATCH  /api/projects/{projectId}/memberships/{membershipId}/nickname
+PATCH  /api/projects/{projectId}/memberships/me/nickname
+GET    /api/projects/{projectId}/invite-link
+POST   /api/projects/{projectId}/invite-link
+DELETE /api/projects/{projectId}/invite-link
+GET    /api/invite-links/{token}
+POST   /api/invite-links/{token}/memberships
 GET    /api/projects/{projectId}/resources
 POST   /api/projects/{projectId}/resources
 POST   /api/resources/{resourceId}/permissions
@@ -557,6 +634,12 @@ POST   /api/resources/{resourceId}/permissions
   `PROJECT_ID`, `PLAYER` statt `GAME_MASTER`, wo die Rolle aus der Membership kommen soll (eine
   fest eingebaute `GAME_MASTER`-Rolle bliebe sonst unentdeckt), ein `NEW_PROJECT_NAME`, der sich
   vom alten unterscheidet, und ein Exception-Text, der sich vom erwarteten Titel unterscheidet.
+  Bei Sortierungen: ein Spielleiter, der alphabetisch zuletzt käme („Zora“), ein Nickname, der
+  anders sortiert als der Benutzername, ein Umlaut („Ärni“).
+- **Drei IDs desselben Typs bekommen 1, 2 und 3** (`USER_ID`, `PROJECT_ID`, `MEMBERSHIP_ID`). Bei
+  gleichen Werten bliebe ein Vertauschen unsichtbar. Im Controller-Test reicht dafür ein Stub mit
+  den genauen Argumenten: Vertauscht der Controller, liefert der Mock `null`, und der Test wird
+  rot.
 - **Private Hilfsmethoden werden durch *jede* öffentliche Methode getestet, die sie benutzt.**
   Dass `findMembershipOrThrow` funktioniert, belegt der Test von `getProject` — dass
   `renameProject` sie überhaupt aufruft, belegt er nicht. Tests prüfen Verhalten einer Methode,
@@ -576,6 +659,11 @@ POST   /api/resources/{resourceId}/permissions
   `RefreshCookieFactory` und jeder neu dazugekommene Service. Fehlt eine, scheitert der ganze
   Kontext mit „required a bean of type … that could not be found", und zwar in *jedem* Test der
   Klasse gleichzeitig. Zwei Mal passiert, beide Male war das die ganze Ursache.
+  **Standardkopf jedes Controller-Tests:** `@WebMvcTest(XController.class)`,
+  `@Import({GlobalExceptionHandler.class, SecurityConfig.class, JwtAuthenticationFilter.class,
+  RestAuthenticationEntryPoint.class})`, dazu `@MockitoBean` für den Service, `JwtService`,
+  `JwtProperties` und `CorsProperties`. Die Klasse in `@WebMvcTest` ist der Controller, den der
+  Test prüft — beim Kopieren aus einem anderen Test leicht übersehen.
 - **`@WithMockUser` passt nicht zu `@AuthenticationPrincipal Long`.** Es legt einen String in
   den SecurityContext. Für einen `Long` als Principal baut man die Authentifizierung selbst:
   `request.with(authentication(new UsernamePasswordAuthenticationToken(USER_ID, null, List.of())))`.
@@ -660,11 +748,16 @@ POST   /api/resources/{resourceId}/permissions
   dem Rückgabewert von `save` weiter, braucht der Test ein `when(…save(any())).thenReturn(…)`,
   sonst endet er in einer `NullPointerException`. Umgekehrt schadet ein Stub, der nie benutzt
   wird (etwa im 400-Test, wo die Validierung vorher greift): Er erweckt den falschen Eindruck,
-  der Service sei beteiligt.
+  der Service sei beteiligt. Wird die Antwort aus dem gespeicherten Objekt gebaut, gibt
+  `thenAnswer(inv -> inv.getArgument(0))` genau das zurück, was gespeichert werden sollte.
 - **Zwei `thenReturn` hintereinander heißen „erster Aufruf, zweiter Aufruf“**, nicht „ersetze“.
   Wird die Methode nur einmal aufgerufen, gilt nur der erste Wert.
 - **`void`-Methoden werfen im Mock über `doThrow(…).when(mock).methode(…)`.** `when(…).thenThrow`
   braucht einen Rückgabewert und kompiliert bei `void` nicht.
+- **Prüfungen eines *anderen* Services werden gestubbt, eigene nicht.** Der `ProjectServiceTest`
+  stubbt `findMembershipOrThrow` und `requireGameMaster` des `MembershipService`. Im
+  `MembershipServiceTest` gehören sie zum Prüfling selbst — dort stubbt man das Repository
+  dahinter.
 - **Ein Controller-Test kann nicht unterscheiden, *warum* der Service wirft.** „Projekt fehlt“ und
   „Projekt gehört einem anderen“ sind dort derselbe Test: Der Mock wirft
   `ProjectNotFoundException`. Die Unterscheidung gehört in den Service-Test, die Gleichheit von
@@ -802,4 +895,4 @@ Zugehörigkeit: Layout, Navigation, `App.vue`, geteilte Formularbausteine.
 
 ---
 
-*handout-manager · Naming Conventions · v1.4*
+*handout-manager · Naming Conventions · v1.5*
