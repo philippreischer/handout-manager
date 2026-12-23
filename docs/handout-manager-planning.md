@@ -1987,8 +1987,10 @@ Nickname. *Entschieden:* Der Link liegt in `project.invite`, die Mitglieder in `
   dazu neun Spieler `player.<name>` ohne Projekte. Einige Spielleiter mit Nickname, einige ohne.
 - **Doku `docs/test-personas.md`** mit Tabelle, Besonderheiten der Projekte, Skriptaufruf und dem
   Hinweis „nur lokal“.
-- **Nachtrag nach dem Backend-Branch:** Das Skript holt die Spieler dann über echte Einladungslinks
-  in die Projekte.
+- ~~**Nachtrag nach dem Backend-Branch**~~ — *erledigt in `chore/seed-invite-memberships`:* Das
+  Skript erzeugt für jedes Projekt mit Beitritten einen echten Einladungslink und lässt die Spieler
+  darüber beitreten, teils mit Nickname. Julia bleibt ohne Projekt, Friday Oneshot ohne Mitglieder
+  und ohne Link. Belegung in `docs/test-personas.md`.
 - **Umgesetzt und gemergt.** Geleert wird per `docker exec handout_manager_db psql …`.
   *Fund:* Windows PowerShell 5.1 liest eine `.ps1` ohne BOM als Windows-1252. Umlaute aus dem
   Skript kamen deshalb verstümmelt über die API in der Datenbank an („ZwÃ¶lf“). Das Skript muss

@@ -27,13 +27,45 @@ $GameMasters = @(
         @{ Name = 'Die Phileasson-Saga'; GameSystem = 'Das Schwarze Auge 5'; NickName = 'Der Erzähler'
            Description = 'Zwölf Aufgaben, zwei Drachenschiffe und eine Wettfahrt um die ganze Welt.' }
     ) }
-    # Deliberately bare: no game system, no description, no nickname.
+    # Deliberately bare: no game system, no description, no nickname, no members.
     @{ UserName = 'Clara'; Email = 'gm.clara@example.com'; Projects = @(
         @{ Name = 'Friday Oneshot'; GameSystem = $null; NickName = $null; Description = $null }
     ) }
 )
 
-$Players = @('Ben', 'Chris', 'Dana', 'Emil', 'Fiona', 'Georg', 'Hanna', 'Ivo', 'Julia')
+# Curse of Strahd is chosen so that sorting by display name (Ärni, Chris, Ireena, Van Richten)
+# differs from sorting by user name (Ben, Chris, Dana, Emil).
+$Players = @(
+    @{ UserName = 'Ben'; Email = 'player.ben@example.com'; Joins = @(
+        @{ Project = 'Curse of Strahd'; NickName = 'Van Richten' }
+        @{ Project = 'Neon Nights'; NickName = 'Ghost' }
+    ) }
+    @{ UserName = 'Chris'; Email = 'player.chris@example.com'; Joins = @(
+        @{ Project = 'Curse of Strahd'; NickName = $null }
+    ) }
+    @{ UserName = 'Dana'; Email = 'player.dana@example.com'; Joins = @(
+        @{ Project = 'Curse of Strahd'; NickName = 'Ireena' }
+    ) }
+    @{ UserName = 'Emil'; Email = 'player.emil@example.com'; Joins = @(
+        @{ Project = 'Curse of Strahd'; NickName = 'Ärni' }
+    ) }
+    @{ UserName = 'Fiona'; Email = 'player.fiona@example.com'; Joins = @(
+        @{ Project = 'Masks of Nyarlathotep'; NickName = $null }
+        @{ Project = 'Die Phileasson-Saga'; NickName = 'Tjorne' }
+    ) }
+    @{ UserName = 'Georg'; Email = 'player.georg@example.com'; Joins = @(
+        @{ Project = 'Masks of Nyarlathotep'; NickName = $null }
+        @{ Project = 'Die Phileasson-Saga'; NickName = $null }
+    ) }
+    @{ UserName = 'Hanna'; Email = 'player.hanna@example.com'; Joins = @(
+        @{ Project = 'Tomb of Annihilation'; NickName = 'Artus' }
+    ) }
+    @{ UserName = 'Ivo'; Email = 'player.ivo@example.com'; Joins = @(
+        @{ Project = 'Tomb of Annihilation'; NickName = $null }
+    ) }
+    # Deliberately without a project: for trying the join flow by hand.
+    @{ UserName = 'Julia'; Email = 'player.julia@example.com'; Joins = @() }
+)
 
 # Windows PowerShell 5.1 does not reliably send a string body as UTF-8, so the body is
 # converted to UTF-8 bytes here. This only covers the request: the script file itself
@@ -71,7 +103,12 @@ if ($LASTEXITCODE -ne 0) { throw "TRUNCATE failed. Is the container '$Container'
 
 Write-Host 'Registering personas ...'
 foreach ($gameMaster in $GameMasters) { Register-Persona -UserName $gameMaster.UserName -Email $gameMaster.Email }
-foreach ($player in $Players) { Register-Persona -UserName $player -Email "player.$($player.ToLower())@example.com" }
+foreach ($player in $Players) { Register-Persona -UserName $player.UserName -Email $player.Email }
+
+# Only projects someone joins get a link, so Friday Oneshot shows the "no link" state.
+$joinedProjects = $Players | ForEach-Object { $_.Joins } | ForEach-Object { $_.Project } | Sort-Object -Unique
+# The token is a credential: kept in memory, never printed.
+$inviteTokens = @{}
 
 Write-Host 'Creating projects ...'
 foreach ($gameMaster in $GameMasters) {
@@ -85,8 +122,34 @@ foreach ($gameMaster in $GameMasters) {
             nickName    = $project.NickName
         }
         Write-Host "  [$($created.id)] $($created.name) -> $($gameMaster.Email)"
+
+        if ($joinedProjects -contains $project.Name) {
+            $link = Invoke-Api -Method Post -Path "/api/projects/$($created.id)/invite-link" `
+                -Token $login.accessToken -Body @{}
+            $inviteTokens[$project.Name] = $link.token
+            Write-Host "      invite link created"
+        }
+    }
+}
+
+Write-Host 'Joining projects via invite links ...'
+$joinCount = 0
+foreach ($player in $Players) {
+    if ($player.Joins.Count -eq 0) { continue }
+
+    $login = Invoke-Api -Method Post -Path '/api/auth/login' -Body @{ email = $player.Email; password = $Password }
+
+    foreach ($join in $player.Joins) {
+        if (-not $inviteTokens.ContainsKey($join.Project)) {
+            throw "Unknown project '$($join.Project)' for $($player.UserName). Check the spelling in `$Players."
+        }
+
+        $joined = Invoke-Api -Method Post -Path "/api/invite-links/$($inviteTokens[$join.Project])/memberships" `
+            -Token $login.accessToken -Body @{ nickName = $join.NickName }
+        Write-Host "  $($player.UserName) -> [$($joined.id)] $($joined.name)"
+        $joinCount++
     }
 }
 
 Write-Host ''
-Write-Host "Done: $($GameMasters.Count + $Players.Count) personas, password '$Password'."
+Write-Host "Done: $($GameMasters.Count + $Players.Count) personas, $joinCount memberships via invite link, password '$Password'."
