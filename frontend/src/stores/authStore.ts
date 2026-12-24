@@ -1,8 +1,10 @@
+import { mergeConfig } from 'vitest/config';
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import client from '@/api/httpClient'
 import { useUserStore } from '@/stores/userStore'
 import { useProjectStore } from '@/stores/projectStore'
+import { useMembershipStore } from '@/stores/membershipStore'
 import type { TokenResponse } from '@/types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -47,8 +49,10 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     const userStore = useUserStore()
     const projectStore = useProjectStore()
+    const membershipStore =useMembershipStore()
     userStore.clearUser()
     projectStore.clearProjects()
+    membershipStore.clearMemberships()
     accessToken.value = null
   }
 
