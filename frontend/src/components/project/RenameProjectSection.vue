@@ -5,7 +5,7 @@ import { extractErrorMessage } from '@/api/errorMessage'
 import type { ProjectResponse } from '@/types/project'
 import ProjectNameField from '@/components/ui/ProjectNameField.vue'
 
-const projectStore = useProjectStore();
+const projectStore = useProjectStore()
 
 const props = defineProps<{
   project: ProjectResponse
@@ -37,11 +37,12 @@ async function handleSubmit() {
     <h3 class="mb-4 text-lg font-semibold text-slate-100">Change project name</h3>
 
     <form class="space-y-4" @submit.prevent="handleSubmit">
-      
-        <ProjectNameField id="rename-project-name" v-model="name" />
+      <ProjectNameField id="rename-project-name" v-model="name" />
 
       <p v-if="errorMessage" role="alert" class="text-sm text-red-400">{{ errorMessage }}</p>
-      <p v-else-if="isSaved" role="status" class="text-sm text-emerald-400">Project name updated.</p>
+      <p v-else-if="isSaved" role="status" class="text-sm text-emerald-400">
+        Project name updated.
+      </p>
 
       <button
         type="submit"
@@ -51,6 +52,5 @@ async function handleSubmit() {
         {{ isSubmitting ? 'Saving…' : 'Save project name' }}
       </button>
     </form>
-
   </section>
 </template>

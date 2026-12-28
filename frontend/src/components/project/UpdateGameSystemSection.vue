@@ -11,7 +11,7 @@ const props = defineProps<{
   project: ProjectResponse
 }>()
 
-const gameSystem = ref(props.project.gameSystem?? '')
+const gameSystem = ref(props.project.gameSystem ?? '')
 const isSubmitting = ref(false)
 const errorMessage = ref<string | null>(null)
 const isSaved = ref(false)
@@ -37,8 +37,7 @@ async function handleSubmit() {
     <h3 class="mb-4 text-lg font-semibold text-slate-100">Change game system</h3>
 
     <form class="space-y-4" @submit.prevent="handleSubmit">
-      
-        <ProjectGameSystemField id="update-game-system" v-model="gameSystem" />
+      <ProjectGameSystemField id="update-game-system" v-model="gameSystem" />
 
       <p v-if="errorMessage" role="alert" class="text-sm text-red-400">{{ errorMessage }}</p>
       <p v-else-if="isSaved" role="status" class="text-sm text-emerald-400">Game system updated.</p>
@@ -51,6 +50,5 @@ async function handleSubmit() {
         {{ isSubmitting ? 'Saving…' : 'Save game system' }}
       </button>
     </form>
-
   </section>
 </template>

@@ -76,7 +76,9 @@ describe('projectStore', () => {
 
     await store.renameProject(SECOND_PROJECT.id, NEW_PROJECT_NAME)
 
-    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/name', { name: NEW_PROJECT_NAME })
+    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/name', {
+      name: NEW_PROJECT_NAME,
+    })
     expect(store.projects).toEqual([FIRST_PROJECT, renamed])
     expect(store.currentProject).toEqual(renamed)
   })
@@ -139,7 +141,9 @@ describe('projectStore', () => {
 
     await store.updateGameSystem(SECOND_PROJECT.id, GAME_SYSTEM)
 
-    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/game-system', { gameSystem: GAME_SYSTEM })
+    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/game-system', {
+      gameSystem: GAME_SYSTEM,
+    })
     expect(store.projects).toEqual([FIRST_PROJECT, updated])
     expect(store.currentProject).toEqual(updated)
   })
@@ -152,7 +156,9 @@ describe('projectStore', () => {
 
     await store.updateDescription(SECOND_PROJECT.id, DESCRIPTION)
 
-    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/description', { description: DESCRIPTION })
+    expect(clientMock.patch).toHaveBeenCalledWith('/api/projects/12/description', {
+      description: DESCRIPTION,
+    })
     expect(store.projects).toEqual([FIRST_PROJECT, updated])
     expect(store.currentProject).toEqual(updated)
   })

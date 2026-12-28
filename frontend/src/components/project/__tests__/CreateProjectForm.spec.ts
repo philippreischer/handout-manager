@@ -6,7 +6,14 @@ import type { ProjectResponse } from '@/types/project'
 const { storeMock, routerMock } = vi.hoisted(() => ({
   storeMock: {
     createProject:
-      vi.fn<(name: string, gameSystem: string, description: string, nickName: string) => Promise<ProjectResponse>>(),
+      vi.fn<
+        (
+          name: string,
+          gameSystem: string,
+          description: string,
+          nickName: string,
+        ) => Promise<ProjectResponse>
+      >(),
   },
   routerMock: { push: vi.fn<(to: unknown) => Promise<void>>() },
 }))
@@ -46,7 +53,12 @@ describe('CreateProjectForm', () => {
 
     await fillAndSubmit(wrapper)
 
-      expect(storeMock.createProject).toHaveBeenCalledWith(PROJECT_NAME, GAME_SYSTEM, DESCRIPTION, NICK_NAME)
+    expect(storeMock.createProject).toHaveBeenCalledWith(
+      PROJECT_NAME,
+      GAME_SYSTEM,
+      DESCRIPTION,
+      NICK_NAME,
+    )
   })
 
   it('navigates to the project returned by the store', async () => {

@@ -13,11 +13,5 @@ withDefaults(
 </script>
 
 <template>
-  <FormTextArea
-    :id="id"
-    :label="label"
-    v-model="model"
-    maxlength="2000"
-    autocomplete="off"
-  />
+  <FormTextArea :id="id" :label="label" v-model="model" maxlength="2000" autocomplete="off" />
 </template>

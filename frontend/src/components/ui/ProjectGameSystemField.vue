@@ -13,11 +13,5 @@ withDefaults(
 </script>
 
 <template>
-  <FormField
-    :id="id"
-    :label="label"
-    v-model="model"
-    maxlength="255"
-    autocomplete="off"
-  />
+  <FormField :id="id" :label="label" v-model="model" maxlength="255" autocomplete="off" />
 </template>

@@ -8,7 +8,6 @@ import ProjectNickNameField from '@/components/ui/ProjectNickNameField.vue'
 import ProjectGameSystemField from '@/components/ui/ProjectGameSystemField.vue'
 import ProjectDescriptionField from '@/components/ui/ProjectDescriptionField.vue'
 
-
 const router = useRouter()
 const projectStore = useProjectStore()
 
@@ -25,7 +24,12 @@ async function handleSubmit() {
   isSubmitting.value = true
 
   try {
-    const project = await projectStore.createProject(name.value, gameSystem.value, description.value, nickName.value)
+    const project = await projectStore.createProject(
+      name.value,
+      gameSystem.value,
+      description.value,
+      nickName.value,
+    )
     await router.push({ name: 'project', params: { projectId: project.id } })
   } catch (error) {
     errorMessage.value = extractErrorMessage(error, 'Create project failed.')
@@ -46,7 +50,6 @@ async function handleSubmit() {
     <ProjectDescriptionField id="create-project-description" v-model="description" />
 
     <ProjectNickNameField id="create-project-nickname" v-model="nickName" />
-
 
     <p v-if="errorMessage" role="alert" class="text-sm text-red-400">
       {{ errorMessage }}
