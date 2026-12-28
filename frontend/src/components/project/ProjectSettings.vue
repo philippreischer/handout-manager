@@ -3,6 +3,7 @@ import RenameProjectSection from '@/components/project/RenameProjectSection.vue'
 import UpdateGameSystemSection from '@/components/project/UpdateGameSystemSection.vue'
 import UpdateDescriptionSection from '@/components/project/UpdateDescriptionSection.vue'
 import DeleteProjectSection from '@/components/project/DeleteProjectSection.vue'
+import InviteLinkSection from '@/components/project/invite/InviteLinkSection.vue'
 import type { ProjectResponse } from '@/types/project'
 
 defineProps<{
@@ -16,6 +17,7 @@ defineProps<{
     <RenameProjectSection :project="project" />
     <UpdateGameSystemSection :project="project" />
     <UpdateDescriptionSection :project="project" />
+    <InviteLinkSection :project-id="project.id" />
     <DeleteProjectSection :project="project" />
   </section>
 </template>
