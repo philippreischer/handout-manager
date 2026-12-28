@@ -4,6 +4,7 @@ import client from '@/api/httpClient'
 import { useUserStore } from '@/stores/userStore'
 import { useProjectStore } from '@/stores/projectStore'
 import { useMembershipStore } from '@/stores/membershipStore'
+import { useInviteLinkStore } from '@/stores/inviteLinkStore'
 import type { TokenResponse } from '@/types/auth'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -49,9 +50,11 @@ export const useAuthStore = defineStore('auth', () => {
     const userStore = useUserStore()
     const projectStore = useProjectStore()
     const membershipStore = useMembershipStore()
+    const inviteLinkStore = useInviteLinkStore()
     userStore.clearUser()
     projectStore.clearProjects()
     membershipStore.clearMemberships()
+    inviteLinkStore.clearInviteLink()
     accessToken.value = null
   }
 
