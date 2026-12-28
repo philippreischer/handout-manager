@@ -5,6 +5,7 @@ import { useProjectStore } from '@/stores/projectStore'
 import { extractErrorMessage } from '@/api/errorMessage'
 import { formatMembershipRole } from '@/utils/formatMembershipRole'
 import ProjectSettings from '@/components/project/ProjectSettings.vue'
+import MembershipList from '@/components/membership/MembershipList.vue'
 
 const NOT_FOUND_MESSAGE = 'Project not found.'
 
@@ -42,7 +43,10 @@ onMounted(async () => {
 
     <div v-else-if="errorMessage" class="space-y-4 pt-4">
       <p role="alert" class="text-red-400">{{ errorMessage }}</p>
-      <RouterLink :to="{ name: 'projects' }" class="text-sm text-slate-300 underline hover:text-slate-100">
+      <RouterLink
+        :to="{ name: 'projects' }"
+        class="text-sm text-slate-300 underline hover:text-slate-100"
+      >
         Back to projects
       </RouterLink>
     </div>
@@ -81,17 +85,16 @@ onMounted(async () => {
           </svg>
         </button>
       </header>
-      <p
-        v-if="projectStore.currentProject.description"
-        class="whitespace-pre-line text-slate-300"
-      >
+      <p v-if="projectStore.currentProject.description" class="whitespace-pre-line text-slate-300">
         {{ projectStore.currentProject.description }}
       </p>
+
+      <MembershipList :project-id="projectStore.currentProject.id" />
 
       <ProjectSettings
         v-if="isGameMaster && isSettingsOpen"
         :project="projectStore.currentProject"
-      />      
+      />
     </template>
   </div>
 </template>
