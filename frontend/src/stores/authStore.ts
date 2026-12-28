@@ -48,7 +48,7 @@ export const useAuthStore = defineStore('auth', () => {
   function clearSession() {
     const userStore = useUserStore()
     const projectStore = useProjectStore()
-    const membershipStore =useMembershipStore()
+    const membershipStore = useMembershipStore()
     userStore.clearUser()
     projectStore.clearProjects()
     membershipStore.clearMemberships()
