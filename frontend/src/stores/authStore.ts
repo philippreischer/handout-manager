@@ -1,4 +1,3 @@
-import { mergeConfig } from 'vitest/config';
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import client from '@/api/httpClient'
