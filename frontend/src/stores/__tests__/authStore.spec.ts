@@ -21,7 +21,12 @@ describe('authStore', () => {
     const membershipStore = useMembershipStore()
     const inviteLinkStore = useInviteLinkStore()
     authStore.setAccessToken('access-token')
-    userStore.user = { id: 1, email: 'ben@example.com', userName: 'Ben', createdAt: '2026-01-01T12:00:00Z' }
+    userStore.user = {
+      id: 1,
+      email: 'ben@example.com',
+      userName: 'Ben',
+      createdAt: '2026-01-01T12:00:00Z',
+    }
     projectStore.projects = [
       {
         id: 7,
