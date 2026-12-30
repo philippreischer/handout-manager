@@ -82,7 +82,7 @@ async function handleJoin() {
       </header>
 
       <form class="space-y-4" @submit.prevent="handleJoin">
-        <ProjectNickNameField v-model="nickName" />
+        <ProjectNickNameField id="join-nickname" v-model="nickName" />
 
         <p v-if="errorMessage" role="alert" class="text-red-400">{{ errorMessage }}</p>
 
