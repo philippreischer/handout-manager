@@ -76,6 +76,12 @@ const router = createRouter({
       component: ProjectView,
       meta: { requiresAuth: true },
     },
+    {
+      path: '/join/:token',
+      name: 'join',
+      component: () => import('@/views/JoinView.vue'),
+      meta: { requiresAuth: true },
+    },
   ],
 })
 
