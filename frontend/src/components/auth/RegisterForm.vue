@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { extractErrorMessage } from '@/api/errorMessage'
+import { safeRedirectPath } from '@/utils/safeRedirectPath'
 import UserNameField from '@/components/ui/UserNameField.vue'
 import EmailField from '@/components/ui/EmailField.vue'
 import PasswordField from '@/components/ui/PasswordField.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const email = ref('')
@@ -23,7 +25,7 @@ async function handleSubmit() {
   try {
     await authStore.register(email.value, password.value, userName.value)
     // Registration does not sign the user in - the backend answers 201 without tokens.
-    await router.push({ name: 'login' })
+    await router.push({ name: 'login', query: { redirect: route.query.redirect } })
   } catch (error) {
     errorMessage.value = extractErrorMessage(error, 'Registration failed.')
   } finally {
@@ -56,7 +58,10 @@ async function handleSubmit() {
 
     <p class="text-center text-sm text-slate-400">
       Already registered?
-      <RouterLink :to="{ name: 'login' }" class="text-emerald-400 hover:underline">
+      <RouterLink
+        :to="{ name: 'login', query: { redirect: route.query.redirect } }"
+        class="text-emerald-400 hover:underline"
+      >
         Sign in
       </RouterLink>
     </p>

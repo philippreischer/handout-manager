@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { extractErrorMessage } from '@/api/errorMessage'
+import { safeRedirectPath } from '@/utils/safeRedirectPath'
 import EmailField from '@/components/ui/EmailField.vue'
 import PasswordField from '@/components/ui/PasswordField.vue'
 
@@ -25,7 +26,7 @@ async function handleSubmit() {
 
   try {
     await authStore.login(email.value, password.value)
-    await router.push({ name: 'home' })
+    await router.push(safeRedirectPath(route.query.redirect) ?? { name: 'home' })
   } catch (error) {
     errorMessage.value = extractErrorMessage(error, 'Login failed.')
   } finally {
@@ -68,7 +69,10 @@ async function handleSubmit() {
 
     <p class="text-center text-sm text-slate-400">
       No account yet?
-      <RouterLink :to="{ name: 'register' }" class="text-emerald-400 hover:underline">
+      <RouterLink
+        :to="{ name: 'register', query: { redirect: route.query.redirect } }"
+        class="text-emerald-400 hover:underline"
+      >
         Register
       </RouterLink>
     </p>
