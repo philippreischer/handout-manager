@@ -6,6 +6,7 @@ import { extractErrorMessage } from '@/api/errorMessage'
 import { formatMembershipRole } from '@/utils/formatMembershipRole'
 import ProjectSettings from '@/components/project/ProjectSettings.vue'
 import MembershipList from '@/components/membership/MembershipList.vue'
+import LeaveProjectDialog from '@/components/membership/LeaveProjectDialog.vue'
 
 const NOT_FOUND_MESSAGE = 'Project not found.'
 
@@ -15,6 +16,7 @@ const projectStore = useProjectStore()
 const isLoading = ref(true)
 const errorMessage = ref<string | null>(null)
 const isSettingsOpen = ref(false)
+const isLeaveDialogOpen = ref(false)
 
 const projectId = computed(() => Number(route.params.projectId))
 const isValidProjectId = computed(() => Number.isInteger(projectId.value) && projectId.value > 0)
@@ -95,6 +97,21 @@ onMounted(async () => {
       />
 
       <MembershipList :project-id="projectStore.currentProject.id" :is-game-master="isGameMaster" />
+      <LeaveProjectDialog
+        v-if="isLeaveDialogOpen"
+        :project-id="projectId"
+        :project-name="projectStore.currentProject.name"
+        @close="isLeaveDialogOpen = false"
+      />
+      <button
+        v-if="!isGameMaster"
+        type="button"
+        @click="isLeaveDialogOpen = true"
+        aria-haspopup="dialog"
+        class="rounded-md bg-red-600 px-4 py-2 font-medium text-white hover:bg-red-500 disabled:opacity-50"
+      >
+        Leave project
+      </button>
     </template>
   </div>
 </template>
