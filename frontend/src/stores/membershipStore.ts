@@ -13,6 +13,11 @@ export const useMembershipStore = defineStore('membership', () => {
     memberships.value = response.data
   }
 
+  async function removeMembership(projectId: number, membershipId: number){
+    await client.delete(`/api/projects/${projectId}/memberships/${membershipId}`)
+    memberships.value = memberships.value.filter((membership) => membership.id !== membershipId)
+  }
+
   function clearMemberships() {
     memberships.value = []
   }
@@ -20,6 +25,7 @@ export const useMembershipStore = defineStore('membership', () => {
   return {
     memberships,
     loadMemberships,
+    removeMembership,
     clearMemberships,
   }
 })
