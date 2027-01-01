@@ -4,15 +4,19 @@ import { useMembershipStore } from '@/stores/membershipStore'
 import { extractErrorMessage } from '@/api/errorMessage'
 import { formatDisplayName } from '@/utils/formatDisplayName'
 import { formatMembershipRole } from '@/utils/formatMembershipRole'
+import type { MembershipResponse } from '@/types/membership'
+import RemoveMembershipDialog from '@/components/membership/RemoveMembershipDialog.vue'
 
 const membershipStore = useMembershipStore()
 
 const props = defineProps<{
   projectId: number
+  isGameMaster: boolean
 }>()
 
 const isLoading = ref(true)
 const errorMessage = ref<string | null>(null)
+const membershipToRemove = ref<MembershipResponse | null>(null)
 
 onMounted(async () => {
   try {
@@ -49,10 +53,28 @@ onMounted(async () => {
           </p>
         </div>
 
-        <span class="shrink-0 text-sm text-slate-400">
-          {{ formatMembershipRole(membership.membershipRole) }}
-        </span>
+        <div class="flex shrink-0 items-center gap-3">
+          <span class="text-sm text-slate-400">
+            {{ formatMembershipRole(membership.membershipRole) }}
+          </span>
+          <button
+            v-if="isGameMaster && membership.membershipRole === 'PLAYER'"
+            @click="membershipToRemove = membership"
+            :aria-label="`Remove ${formatDisplayName(membership)}`"
+            type="button"
+            class="text-sm text-red-400 hover:underline"
+          >
+            Remove
+          </button>
+        </div>
       </li>
     </ul>
+
+    <RemoveMembershipDialog
+      v-if="membershipToRemove"
+      :project-id="projectId"
+      :membership="membershipToRemove"
+      @close="membershipToRemove = null"
+    />
   </section>
 </template>

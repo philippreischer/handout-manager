@@ -89,12 +89,12 @@ onMounted(async () => {
         {{ projectStore.currentProject.description }}
       </p>
 
-      <MembershipList :project-id="projectStore.currentProject.id" />
-
       <ProjectSettings
         v-if="isGameMaster && isSettingsOpen"
         :project="projectStore.currentProject"
       />
+
+      <MembershipList :project-id="projectStore.currentProject.id" :is-game-master="isGameMaster" />
     </template>
   </div>
 </template>
