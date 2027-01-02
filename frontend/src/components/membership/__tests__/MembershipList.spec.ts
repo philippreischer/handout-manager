@@ -30,6 +30,14 @@ const CHRIS: MembershipResponse = {
   isCurrentUser: true,
 }
 
+const ZORA: MembershipResponse = {
+  id: 9,
+  userName: 'Zora',
+  nickName: null,
+  membershipRole: 'GAME_MASTER',
+  isCurrentUser: true,
+}
+
 describe('MembershipList', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -90,5 +98,23 @@ describe('MembershipList', () => {
 
     expect(wrapper.get('[role="alert"]').text()).toBe('Could not load members.')
     expect(wrapper.find('li').exists()).toBe(false)
+  })
+
+  it('lets the game master remove players but not themselves', async () => {
+    membershipStoreMock.memberships = [ZORA, BEN]
+    const wrapper = mount(MembershipList, { props: { projectId: PROJECT_ID, isGameMaster: true } })
+    await flushPromises()
+
+    const labels = wrapper.findAll('button').map((button) => button.attributes('aria-label'))
+
+    expect(labels).toEqual(['Remove Van Richten'])
+  })
+
+  it('offers players no way to remove others', async () => {
+    membershipStoreMock.memberships = [ZORA, BEN]
+    const wrapper = mount(MembershipList, { props: { projectId: PROJECT_ID, isGameMaster: false } })
+    await flushPromises()
+
+    expect(wrapper.find('button').exists()).toBe(false)
   })
 })
