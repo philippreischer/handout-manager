@@ -6,6 +6,7 @@ import type { MembershipResponse } from '@/types/membership'
 
 const clientMock = vi.hoisted(() => ({
   get: vi.fn<typeof client.get>(),
+  delete: vi.fn<typeof client.delete>(),
 }))
 
 vi.mock('@/api/httpClient', () => ({ default: clientMock }))
@@ -46,6 +47,38 @@ describe('membershipStore', () => {
 
     store.clearMemberships()
 
+    expect(store.memberships).toEqual([])
+  })
+
+  it('removes only the given membership', async () => {
+    clientMock.delete.mockResolvedValue(axiosResponse(undefined))
+    const store = useMembershipStore()
+    store.memberships = MEMBERSHIPS
+
+    await store.removeMembership(PROJECT_ID, 12)
+
+    expect(clientMock.delete).toHaveBeenCalledWith('/api/projects/7/memberships/12')
+    expect(store.memberships.map((membership) => membership.id)).toEqual([9, 4])
+  })
+
+  it('keeps the memberships when removing fails', async () => {
+    clientMock.delete.mockRejectedValue(new Error('Forbidden'))
+    const store = useMembershipStore()
+    store.memberships = MEMBERSHIPS
+
+    await expect(store.removeMembership(PROJECT_ID, 12)).rejects.toThrow('Forbidden')
+
+    expect(store.memberships).toEqual(MEMBERSHIPS)
+  })
+
+  it('clears the memberships after leaving', async () => {
+    clientMock.delete.mockResolvedValue(axiosResponse(undefined))
+    const store = useMembershipStore()
+    store.memberships = MEMBERSHIPS
+
+    await store.leaveProject(PROJECT_ID)
+
+    expect(clientMock.delete).toHaveBeenCalledWith('/api/projects/7/memberships/me')
     expect(store.memberships).toEqual([])
   })
 })
